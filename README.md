@@ -11,7 +11,23 @@
 
 Two apps for your own server. **Roam** plans trips around your time off. **Robe** knows your closet and what to wear today. Each works alone; together, Roam packs from the clothes you own and Robe dresses you for the place you're in.
 
-![Both apps on a phone, with made-up trips and clothes](docs/images/screens.png)
+<table align="center"><tr>
+<td align="center"><img src="docs/images/roam.gif" width="330" alt="Roam: from an idea to a trip to a packed bag"><br><b>Roam</b>: an idea, a trip, a packed bag</td>
+<td align="center"><img src="docs/images/robe.gif" width="330" alt="Robe: today's outfits, the closet, saved outfits"><br><b>Robe</b>: today's outfit, and the closet behind it</td>
+</tr></table>
+
+## Meet Claude, who travels for bookshops
+The pictures here show a demo traveler: Claude, from Chicago, who owns one good coat and packs one small backpack. The trips, prices and bookings are made up, and the clothes and places are generated pictures. You can look around in Claude's trips and closet before you install anything. It needs only Python 3.11 or newer:
+
+```
+git clone https://github.com/alainator/roam-and-robe
+python3 roam-and-robe/demo/demo.py
+```
+Then open http://127.0.0.1:8080 (Roam) and http://127.0.0.1:8081 (Robe). Tap whatever you like: when you stop it, everything is thrown away.
+
+| The trip | What to pack | Ideas | Saved outfits |
+|---|---|---|---|
+| ![A trip to Montréal](docs/images/roam-trip.png) | ![The packing list, with clothes from the closet](docs/images/roam-packing.png) | ![Trip ideas with prices](docs/images/roam-ideas.png) | ![Outfits for different weather](docs/images/robe-outfits.png) |
 
 ## Roam: trips
 - **Time off**: vacation and sick hours, holidays, and the days that give the longest trips for the fewest hours.
@@ -47,6 +63,7 @@ Open port 8080 (Roam) and 8081 (Robe), type the setup code and choose a password
 | `runner`, `worker` | the jobs in the background |
 | `deploy` | Docker files |
 | `design` | what both pages share |
+| `demo` | Claude's trips and closet, and what records the films above |
 | `docs` | the APIs: [Roam](docs/api-roam.md), [Robe](docs/api-robe.md) |
 | `tests` | The part that runs on made-up data: `for f in tests/test_*.py; do python3 "$f"; done` (the pages need Node, the jobs numpy, scipy and Pillow) |
 

@@ -13,7 +13,7 @@ names = sys.argv[1:] or subprocess.run(["git", "ls-files", "-co", "--exclude-sta
 n = 0
 for name in names:
     p = ROOT / name
-    if p.is_dir() or not p.exists() or p.suffix in (".png", ".webp", ".jpg", ".onnx"): continue
+    if p.is_dir() or not p.exists() or p.suffix in (".gif", ".png", ".webp", ".jpg", ".onnx"): continue
     if rx.search(name): print(f"{name}: the file's name"); n += 1
     for k, line in enumerate(p.read_text("utf-8", "replace").splitlines(), 1):
         for m in rx.finditer(line): print(f"{name}:{k}: {m[0]!r}  {line[max(0, m.start() - 40):m.end() + 40].strip()}"); n += 1

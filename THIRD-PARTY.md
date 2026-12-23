@@ -6,6 +6,8 @@
 
 Asked while the apps run, not included: OpenStreetMap (© OpenStreetMap contributors, ODbL), Open-Meteo (CC BY 4.0), GeoNames, Wikipedia and Wikimedia Commons (each picture with its author and license), Google Flights and Hotels through your own browser. The style guide of shop stylists holds counts from looks that Uniqlo publishes; no pictures of theirs are included. Names of shops and brands belong to their owners.
 
+The pictures in `demo/clothes`, `demo/places` and `demo/wear` were generated for this repository with Z-Image-Turbo (Apache License 2.0). They show no real products or places.
+
 ## Lucide
 ISC License
 
