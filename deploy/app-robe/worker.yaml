@@ -1,0 +1,41 @@
+# Goes into app-robe/compose.yaml, next to the app itself.
+services:
+  worker:
+    image: home-worker:latest
+    container_name: robe-worker
+    restart: unless-stopped
+    networks: [proxy, browser_net]
+    environment:
+      TZ: ${TZ:-UTC}
+      WORKER_APPS: robe
+      ROAM_API: http://roam:8080
+      ROBE_API: http://robe:8080
+      RUNNER_KEY_FILE: /run/secrets/runner_key    # the same key in the data folders of both apps
+      ROAM_URL: ${ROAM_URL:-}
+      ROBE_URL: ${ROBE_URL:-}
+      NTFY_URL: ${NTFY_URL:-}          # with the topic in secrets/ntfy_topic
+      BROWSER_URL: ${BROWSER_URL-http://browser:8931/mcp}
+      CHROME_URL: ${CHROME_URL:-}
+      DAILY_CHECKS: ${DAILY_CHECKS:-40}      # both workers together
+      COMFYUI_URL: ${COMFYUI_URL:-}      # http://comfyui:8188
+    volumes:
+      - ./worker:/state                # (cuts.json, cuts/ and made/ in there: see runner/pictures.py)
+      - home_worker_shared:/shared     # whose turn it is in the browser, the checks of today
+      - home_worker_claude:/claude     # Claude's sign-in, one for both workers
+      - ./secrets/runner.key:/run/secrets/runner_key:ro
+      - ./secrets/ntfy_topic:/run/secrets/ntfy_topic:ro
+      - ./models:/models:ro             # the cut-out model (it needs 8 GB for ten seconds)
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 14g
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+networks:
+  proxy: {external: true, name: "${PROXY_NETWORK:-proxy}"}
+  browser_net: {external: true}
+
+volumes:
+  home_worker_shared: {external: true}
+  home_worker_claude: {external: true}

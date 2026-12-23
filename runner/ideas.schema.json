@@ -1,0 +1,15 @@
+{"type":"object","properties":{"ideas":{"type":"array","maxItems":4,"items":{"type":"object","properties":{
+ "title":{"type":"string"},"place":{"type":"string"},"country_iso":{"type":"string"},
+ "window_start":{"type":"string"},"window_end":{"type":"string"},
+ "fly_into":{"type":"string","description":"IATA codes, comma separated, e.g. NRT,HND"},
+ "getting_there":{"type":"string"},"event_name":{"type":"string"},"event_dates":{"type":"string"},
+ "event_url":{"type":"string"},"event_lang":{"type":"string"},"event_summary":{"type":"string"},
+ "event_from":{"type":"string","description":"first day of the event in these dates, YYYY-MM-DD, also when it's worked out; empty when there is no event"},
+ "event_to":{"type":"string","description":"last day, YYYY-MM-DD"},
+ "date_status":{"type":"string","enum":["official","fixed","rule","open"],"description":"official = the organiser's or the city's own page gives the date for the year of the trip; fixed = the same calendar day every year; rule = worked out from a rule (first Friday in July, lunar date); open = not announced"},
+ "official_url":{"type":"string","description":"the organiser's or the city's own page about it (https), else empty"},
+ "look_again":{"type":"string","description":"YYYY-MM-DD: when the date should be announced, if a page says so; else empty"},
+ "neighborhood":{"type":"string"},"food":{"type":"string"},"drinks":{"type":"string"},"why":{"type":"string","description":"one sentence why it fits them, naming their choice or their words it comes from"},"but":{"type":"string","description":"one sentence on what might not fit them, else empty"},
+ "sources":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"url":{"type":"string"},"lang":{"type":"string"}},"required":["title","url"]}}},
+ "required":["title","place","country_iso","window_start","window_end","fly_into","event_name","event_summary","why","sources"]}},
+ "notes":{"type":"string"}},"required":["ideas","notes"]}

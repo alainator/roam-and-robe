@@ -1,0 +1,101 @@
+{
+ "type": "object",
+ "properties": {
+  "status": {
+   "type": "string",
+   "enum": [
+    "ok",
+    "partial",
+    "error"
+   ]
+  },
+  "summary": {
+   "type": "string",
+   "description": "2-3 sentences: is cash, points on the programme's own travel site, or moving them to a partner the best deal for this trip"
+  },
+  "program_travel": {
+   "type": "string",
+   "description": "what a point is worth on the programme's own travel site, per its official page, and how many points the cash fare would take there"
+  },
+  "options": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "program": {
+      "type": "string",
+      "description": "the partner programme, e.g. Air France-KLM Flying Blue, Virgin Atlantic Flying Club, Aeroplan"
+     },
+     "airlines": {
+      "type": "string",
+      "description": "airlines on this route bookable with it"
+     },
+     "cabin": {
+      "type": "string",
+      "enum": [
+       "economy",
+       "premium economy",
+       "business"
+      ]
+     },
+     "points_roundtrip": {
+      "type": "number"
+     },
+     "taxes_usd": {
+      "type": "number"
+     },
+     "basis": {
+      "type": "string",
+      "description": "'published chart', 'typical saver price seen', or 'live search' and where"
+     },
+     "cents_per_point": {
+      "type": "number",
+      "description": "(cash fare for same cabin - taxes) / points * 100, if a cash fare is known"
+     },
+     "search_url": {
+      "type": "string",
+      "description": "the program's own award search page"
+     },
+     "note": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "program",
+     "cabin",
+     "basis"
+    ]
+   }
+  },
+  "transfer_bonuses": {
+   "type": "string",
+   "description": "any current bonus for moving points to these partners, per a public source"
+  },
+  "caveats": {
+   "type": "string"
+  },
+  "sources": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ]
+   }
+  }
+ },
+ "required": [
+  "status",
+  "summary",
+  "options",
+  "sources"
+ ]
+}

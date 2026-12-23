@@ -1,0 +1,38 @@
+{
+ "type": "object",
+ "properties": {
+  "status": {
+   "type": "string",
+   "enum": [
+    "ok",
+    "partial",
+    "error",
+    "blocked"
+   ]
+  },
+  "direct_total_usd": {
+   "type": "number",
+   "description": "lowest refundable rate today on the hotel's own site for the same dates and a comparable room, total incl. taxes"
+  },
+  "room": {
+   "type": "string"
+  },
+  "refundable": {
+   "type": "boolean",
+   "description": "true only when the page says this exact rate can be cancelled for free; false when it can't, or when that isn't clear"
+  },
+  "cancellation": {
+   "type": "string",
+   "description": "the cancellation terms of this rate, as shown"
+  },
+  "note": {
+   "type": "string",
+   "description": "where the price came from and anything odd"
+  }
+ },
+ "required": [
+  "status",
+  "refundable",
+  "note"
+ ]
+}

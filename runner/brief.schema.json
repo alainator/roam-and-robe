@@ -1,0 +1,396 @@
+{
+ "type": "object",
+ "properties": {
+  "status": {
+   "type": "string",
+   "enum": [
+    "ok",
+    "partial",
+    "error"
+   ]
+  },
+  "entry": {
+   "type": "array",
+   "description": "entry rules for the traveler's passport, each checked on an OFFICIAL government/EU page",
+   "items": {
+    "type": "object",
+    "properties": {
+     "item": {
+      "type": "string",
+      "description": "e.g. Visa, Passport validity, ETIAS / travel authorization, EES biometric registration, Onward ticket, Customs"
+     },
+     "detail": {
+      "type": "string",
+      "description": "what applies on these exact dates, plainly"
+     },
+     "applies": {
+      "type": "string",
+      "enum": [
+       "yes",
+       "no",
+       "maybe"
+      ]
+     },
+     "official_url": {
+      "type": "string",
+      "description": "the official page it came from (travel.state.gov, europa.eu, a government site); empty if none found"
+     }
+    },
+    "required": [
+     "item",
+     "detail",
+     "applies",
+     "official_url"
+    ]
+   }
+  },
+  "checklist": {
+   "type": "array",
+   "description": "other before-you-go to-dos (phone plan, cards, cash, insurance, reservations to make)",
+   "items": {
+    "type": "object",
+    "properties": {
+     "item": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "item"
+    ]
+   }
+  },
+  "deadlines": {
+   "type": "array",
+   "description": "dated to-dos only (YYYY-MM-DD): apply-by, book-by, reservation-open dates",
+   "items": {
+    "type": "object",
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "item": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "date",
+     "item"
+    ]
+   }
+  },
+  "on_the_ground": {
+   "type": "array",
+   "description": "practical card per topic",
+   "items": {
+    "type": "object",
+    "properties": {
+     "topic": {
+      "type": "string",
+      "description": "Money & cash | Tipping | Plugs & power | Getting around | Ride apps | Transit tickets | SIM / eSIM | Safety & scams | Drinking & nightlife rules | Opening hours & holidays | Useful apps"
+     },
+     "detail": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "topic",
+     "detail"
+    ]
+   }
+  },
+  "phrases": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "english": {
+      "type": "string"
+     },
+     "local": {
+      "type": "string"
+     },
+     "say": {
+      "type": "string",
+      "description": "rough pronunciation"
+     },
+     "language": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "english",
+     "local"
+    ]
+   }
+  },
+  "places": {
+   "type": "array",
+   "description": "named bars, restaurants, markets, sights and venues from the trip notes and plan (real places only)",
+   "items": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "bar",
+       "food",
+       "market",
+       "sight",
+       "event",
+       "nightlife",
+       "other"
+      ]
+     },
+     "city": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string",
+      "description": "why, in a few words"
+     },
+     "area": {
+      "type": "string",
+      "description": "the neighborhood, as people there call it"
+     },
+     "have": {
+      "type": "string",
+      "description": "bars and food: what to have first, at most 8 words"
+     },
+     "on": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "only for what happens on certain days: its days during the trip, YYYY-MM-DD"
+     },
+     "starts": {
+      "type": "string",
+      "description": "local start time on those days, 24 hours, like 19:30"
+     },
+     "ends": {
+      "type": "string",
+      "description": "local end time, like 23:00"
+     },
+     "hours": {
+      "type": "string",
+      "description": "opening hours, only as seen on its own page, written like 'Mo-Fr 18:00-02:00; Sa,Su 12:00-23:00; Tu off'"
+     },
+     "address": {
+      "type": "string",
+      "description": "street, number and neighborhood, as locals write it"
+     },
+     "url": {
+      "type": "string",
+      "description": "its own page (https)"
+     }
+    },
+    "required": [
+     "name",
+     "kind",
+     "city"
+    ]
+   }
+  },
+  "changes": {
+   "type": "array",
+   "description": "RECHECK ONLY: real changes or risks found for the planned items and dates",
+   "items": {
+    "type": "object",
+    "properties": {
+     "severity": {
+      "type": "string",
+      "enum": [
+       "important",
+       "heads-up"
+      ]
+     },
+     "what": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     },
+     "source_url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "severity",
+     "what",
+     "detail"
+    ]
+   }
+  },
+  "all_clear": {
+   "type": "string",
+   "description": "RECHECK ONLY: one line if nothing important changed"
+  },
+  "sources": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ]
+   }
+  },
+  "note": {
+   "type": "string"
+  },
+  "tastes": {
+   "type": "array",
+   "description": "10 to 14 dishes and drinks to try there, the strangest first",
+   "items": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "as a traveler knows it, e.g. 'Pulque' or 'Beaver stew'"
+     },
+     "local": {
+      "type": "string",
+      "description": "its name in the local language and script, as on a menu"
+     },
+     "say": {
+      "type": "string",
+      "description": "how to say it, roughly"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "dish",
+       "drink"
+      ]
+     },
+     "what": {
+      "type": "string",
+      "description": "what it is, at most 20 words"
+     },
+     "where": {
+      "type": "string",
+      "description": "where to get a good one, if possible a place of the list"
+     },
+     "odd": {
+      "type": "integer",
+      "description": "how unusual for a traveler: 1 (everyday) to 5 (very strange)"
+     },
+     "wiki": {
+      "type": "string",
+      "description": "the title of its page in the English Wikipedia, e.g. 'Cepelinai'; empty if there is none"
+     }
+    },
+    "required": [
+     "name",
+     "kind",
+     "what"
+    ]
+   }
+  },
+  "emergency": {
+   "type": "object",
+   "description": "from an official page",
+   "properties": {
+    "number": {
+     "type": "string",
+     "description": "the general emergency number"
+    },
+    "ambulance": {
+     "type": "string"
+    },
+    "police": {
+     "type": "string"
+    },
+    "embassy_phone": {
+     "type": "string",
+     "description": "the embassy or consulate of the country of their passport, with the country code"
+    },
+    "note": {
+     "type": "string",
+     "description": "one sentence, only if they have to know something more"
+    },
+    "official_url": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "number"
+   ]
+  },
+  "airport_ride_min": {
+   "type": "integer",
+   "description": "minutes by taxi or ride app from the center to the airport they fly home from, on a normal day"
+  },
+  "dated": {
+   "type": "array",
+   "description": "RECHECK ONLY: one entry for each dated thing in the list, by its name",
+   "items": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "exactly as in the list"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "same",
+       "changed",
+       "cancelled",
+       "not announced"
+      ]
+     },
+     "on": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "the days it takes place, YYYY-MM-DD"
+     },
+     "starts": {
+      "type": "string",
+      "description": "local time, like 19:30"
+     },
+     "ends": {
+      "type": "string"
+     },
+     "what": {
+      "type": "string",
+      "description": "one sentence when something changed, else empty"
+     },
+     "source_url": {
+      "type": "string",
+      "description": "the page you read"
+     }
+    },
+    "required": [
+     "name",
+     "status"
+    ]
+   }
+  }
+ },
+ "required": [
+  "status",
+  "entry",
+  "on_the_ground",
+  "places",
+  "sources"
+ ]
+}

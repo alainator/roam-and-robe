@@ -1,0 +1,12 @@
+{"type":"object","properties":{
+ "status":{"type":"string","enum":["ok","partial","error","blocked"]},
+ "date_status":{"type":"string","enum":["official","fixed","rule","open","cancelled"],"description":"official = the organiser's, the city's or the tourist office's own page gives the date for the year that was asked for; fixed = the same calendar day every year; rule = worked out from a rule (first Friday in July, a lunar date): say which one in note; open = not announced and no rule; cancelled = one of those pages says it won't take place that year"},
+ "event_from":{"type":"string","description":"first day in the year that was asked for, YYYY-MM-DD, also when it's worked out; empty when nobody knows. Another year's day is no answer"},
+ "event_to":{"type":"string","description":"last day, YYYY-MM-DD; the same day when it's only one"},
+ "official_url":{"type":"string","description":"the page itself where you read the date (https), empty if none"},
+ "source_kind":{"type":"string","enum":["organiser","city","other"],"description":"whose page that is: the organiser's; the city's, region's or its tourist office's; anybody else's"},
+ "what":{"type":"string","description":"one plain sentence for the traveler: what is known now"},
+ "tickets":{"type":"object","properties":{"on_sale":{"type":"string","description":"the day ticket sales open, YYYY-MM-DD; empty when not known or when it needs no ticket"},"note":{"type":"string"},"url":{"type":"string"}}},
+ "look_again":{"type":"string","description":"YYYY-MM-DD: when more will be known, only if a page says so; else empty"},
+ "note":{"type":"string"}},
+ "required":["status","date_status","note"]}

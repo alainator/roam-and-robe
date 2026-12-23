@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "Robe",
+  "short_name": "Robe",
+  "description": "Your closet, today's outfits and your wishlist. Also without a connection.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#131210",
+  "theme_color": "#131210",
+  "categories": ["lifestyle", "productivity"],
+  "icons": [
+    {"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    {"src": "/icons/mono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "monochrome"}
+  ],
+  "shortcuts": [
+    {"name": "Today", "url": "/#today", "icons": [{"src": "/icons/today-192.png", "sizes": "192x192", "type": "image/png"}]},
+    {"name": "Log what I wore", "short_name": "Log", "url": "/#today/logday", "icons": [{"src": "/icons/log-192.png", "sizes": "192x192", "type": "image/png"}]},
+    {"name": "Add clothes", "short_name": "Add", "url": "/#closet/new", "icons": [{"src": "/icons/closet-192.png", "sizes": "192x192", "type": "image/png"}]},
+    {"name": "Closet", "url": "/#closet", "icons": [{"src": "/icons/closet-192.png", "sizes": "192x192", "type": "image/png"}]},
+    {"name": "Wishlist", "url": "/#wish", "icons": [{"src": "/icons/wishlist-192.png", "sizes": "192x192", "type": "image/png"}]}
+  ],
+  "share_target": {"action": "/share", "method": "GET", "enctype": "application/x-www-form-urlencoded", "params": {"title": "title", "text": "text", "url": "url"}},
+  "screenshots": [
+    {"src": "/icons/shot-narrow-1.png", "sizes": "1080x2340", "type": "image/png", "form_factor": "narrow", "label": "What to wear today"},
+    {"src": "/icons/shot-narrow-2.png", "sizes": "1080x2340", "type": "image/png", "form_factor": "narrow", "label": "Your closet"},
+    {"src": "/icons/shot-wide-1.png", "sizes": "1480x924", "type": "image/png", "form_factor": "wide", "label": "Today on a tablet"},
+    {"src": "/icons/shot-wide-2.png", "sizes": "1480x924", "type": "image/png", "form_factor": "wide", "label": "Outfits side by side"}
+  ]
+}

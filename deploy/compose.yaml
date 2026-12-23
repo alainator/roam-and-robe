@@ -1,0 +1,137 @@
+# Roam (trips), Robe (clothes), and what works for them. Pick the parts in .env (COMPOSE_PROFILES), then:
+#   cp .env.example .env  &&  docker compose up -d --build
+# roam, robe: the apps, each works alone.  worker: Claude's checks, reminders, forecasts, cut-outs.  browser: a Chrome of its own for the worker (prices of flights, hotels, shops).
+# Behind a reverse proxy with a login of its own? See "Several stacks" in README.md: this file always asks for the app's password.
+name: roam-and-robe
+
+x-app: &app
+  restart: unless-stopped
+  networks: [inside]
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  mem_limit: 512m
+  logging: &log
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  roam:
+    <<: *app
+    profiles: [roam]
+    image: roam-app
+    build: {context: .., dockerfile: deploy/app.Dockerfile, args: {APP: roam}}
+    environment:
+      LOGIN: password                      # the port is open to your network, so this stays
+      APP_NAME: ${ROAM_NAME:-Roam}
+      PARTNER_NAME: ${ROBE_NAME:-Robe}      # a way over to the other app; nothing without its address
+      PARTNER_URL: ${ROBE_LINK:-}
+      TZ: ${TZ:-UTC}
+      TRAVELRISK_API_KEY: ${TRAVELRISK_API_KEY:-}
+    volumes: ["roam_data:/data"]
+    ports: ["${ROAM_PORT:-8080}:8080"]
+
+  robe:
+    <<: *app
+    profiles: [robe]
+    image: robe-app
+    build: {context: .., dockerfile: deploy/app.Dockerfile, args: {APP: robe}}
+    environment:
+      LOGIN: password
+      APP_NAME: ${ROBE_NAME:-Robe}
+      PARTNER_NAME: ${ROAM_NAME:-Roam}
+      PARTNER_URL: ${ROAM_LINK:-}
+      TZ: ${TZ:-UTC}
+    volumes: ["robe_data:/data"]
+    ports: ["${ROBE_PORT:-8081}:8080"]
+
+  worker:
+    profiles: [worker]
+    image: roam-robe-worker
+    build: {context: .., dockerfile: worker/Dockerfile}
+    restart: unless-stopped
+    networks: [inside, browsing]
+    environment:
+      TZ: ${TZ:-UTC}
+      # an app is there once it has made its key, so nobody has to say which ones run
+      RUNNER_KEY_FILE_ROAM: /apps/roam/runner.key
+      RUNNER_KEY_FILE_ROBE: /apps/robe/runner.key
+      SHARED_DIR: /state
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-}
+      DAILY_CHECKS: ${DAILY_CHECKS:-40}
+      BROWSER_URL: ${BROWSER_URL:-}
+      WEB_SEARCH: ${WEB_SEARCH:-1}
+      CHROME_URL: ${CHROME_URL:-}
+      ROAM_URL: ${ROAM_URL:-}
+      ROBE_URL: ${ROBE_URL:-}
+      NTFY_URL: ${NTFY_URL:-}
+      NTFY_TOPIC: ${NTFY_TOPIC:-}
+      NTFY_TOKEN: ${NTFY_TOKEN:-}
+      MORNING_HOUR: ${MORNING_HOUR:-7}
+      DEALS: ${DEALS:-}
+      COMFYUI_URL: ${COMFYUI_URL:-}
+      WORKER_OFF: ${WORKER_OFF:-}
+    volumes:
+      - worker_state:/state
+      - worker_claude:/claude              # Claude's sign-in
+      - roam_data:/apps/roam:ro        # only for the key in there
+      - robe_data:/apps/robe:ro
+      - ${MODELS:-worker_models}:/models:ro
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: ${WORKER_MEMORY:-3g}
+    logging: *log
+
+  # A Chrome only for the checks. It is in a network of its own: it can't reach the apps by their names. Its screen (to look at it, or to answer a "are you a robot" page) is only open on this machine.
+  chrome:
+    profiles: [browser]
+    image: lscr.io/linuxserver/chrome:latest
+    hostname: checks-chrome                # fixed: Chrome writes it into its profile
+    restart: unless-stopped
+    networks:
+      browsing: {aliases: [browser]}       # the connector below shares this address: http://browser:8931/mcp
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: ${TZ:-UTC}
+      CHROME_CLI: "--user-data-dir=/config/chrome-profile --remote-debugging-port=9222 about:blank"
+    volumes:
+      - chrome_config:/config
+      - ./app-browser/chrome-health.sh:/usr/local/bin/chrome-health:ro
+    ports: ["127.0.0.1:${CHROME_PORT:-8082}:3000"]
+    shm_size: 1gb
+    mem_limit: 4g
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/chrome-health"]
+      interval: 30s
+      timeout: 28s
+      retries: 3
+      start_period: 60s
+    logging: *log
+
+  # The connector between Claude and that Chrome.
+  connector:
+    profiles: [browser]
+    image: mcr.microsoft.com/playwright/mcp:latest
+    restart: unless-stopped
+    network_mode: "service:chrome"
+    depends_on: [chrome]
+    command: ["--cdp-endpoint", "http://127.0.0.1:9222", "--host", "0.0.0.0", "--port", "8931", "--allowed-hosts", "browser:8931", "--blocked-origins", "${BLOCKED_ORIGINS:-}"]
+    environment: {NODE_OPTIONS: "--max-old-space-size=1024"}   # (a long hotel search filled the 256 MB it takes by itself)
+    mem_limit: 1536m
+    logging: *log
+
+networks:
+  inside: {}
+  browsing: {}
+
+volumes:
+  roam_data: {}
+  robe_data: {}
+  worker_state: {}
+  worker_claude: {}
+  worker_models: {}
+  chrome_config: {}

@@ -1,0 +1,40 @@
+# Goes into app-roam/compose.yaml, next to the app itself.
+services:
+  worker:
+    image: home-worker:latest
+    container_name: roam-worker
+    restart: unless-stopped
+    networks: [proxy, browser_net]
+    environment:
+      TZ: ${TZ:-UTC}
+      WORKER_APPS: roam
+      ROAM_API: http://roam:8080
+      ROBE_API: http://robe:8080
+      RUNNER_KEY_FILE: /run/secrets/runner_key    # the same key in the data folders of both apps
+      ROAM_URL: ${ROAM_URL:-}
+      ROBE_URL: ${ROBE_URL:-}
+      NTFY_URL: ${NTFY_URL:-}          # with the topic in secrets/ntfy_topic
+      BROWSER_URL: ${BROWSER_URL-http://browser:8931/mcp}
+      CHROME_URL: ${CHROME_URL:-}
+      DAILY_CHECKS: ${DAILY_CHECKS:-40}      # both workers together
+      DEALS: ${DEALS:-}
+    volumes:
+      - ./worker:/state
+      - home_worker_shared:/shared     # whose turn it is in the browser, the checks of today
+      - home_worker_claude:/claude     # Claude's sign-in, one for both workers
+      - ./secrets/runner.key:/run/secrets/runner_key:ro
+      - ./secrets/ntfy_topic:/run/secrets/ntfy_topic:ro
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 3g
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+networks:
+  proxy: {external: true, name: "${PROXY_NETWORK:-proxy}"}
+  browser_net: {external: true}
+
+volumes:
+  home_worker_shared: {external: true}
+  home_worker_claude: {external: true}

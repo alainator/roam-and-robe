@@ -1,0 +1,99 @@
+# Wardrobe: what the server gives and takes (one agent changes server.py and looks.py, another the page, at the same time: this is what you both keep to)
+
+Reads
+- `GET /api/state`: zipped, built once per change. As now, plus: `items[].check` [names of facts that were filled in or are missing: "type", "warmth", "layer"]; `types` [{name, category, layer_role, warmth, formality}]: the
+  piece types the picks know, with their usual values; `removed` [{id, name, idea}]: the 30 last skipped ideas and removed outfits; `runner_away` true when the runner hasn't asked for work for 5 minutes;
+  `ideas_paused` "" or a sentence (new weekly ideas wait until some of the open ones are decided); `jobs[]` as now.
+- `GET /api/today?shuffle=N`: as now, plus: `outfits_for_today` only outfits whose pieces are all owned and clean and that suit the day's temperature; `picks[].temps` [min_c, max_c] for saving it;
+  `picks[].saved` true when the same pieces are already one of their outfits; `note` "" or why there are fewer or no picks ("Your rain parka is in the wash."); `weather.old` true when the forecast couldn't be refreshed.
+  Picks stay the same all day for the same shuffle number, unless a piece of that pick went to the wash. "Show 3 others" never repeats an outfit already shown that day while there are others.
+
+Writes answer with the whole new state. Errors: `{"error": "a sentence for them"}` with 400, 404 (gone) or 500. Every request gets an answer.
+- `X-Once: <key>` on any write: the same key a second time changes nothing (the phone sends a change again when no answer came).
+- `X-Undoes: <key of another write>` (with an `X-Once` of its own): this write takes that one back, so it's only done when that one was done. If that one never arrived nothing is done, and it can't arrive any more.
+  `PUT /api/forget` {} is for writes that can't be taken back (a new piece): 400 "It had arrived already, ..." when it had, else it never will.
+- `PUT /api/items/<id>`: only the fields that changed (it already works that way). `subcategory` is stored in lower case. When a piece becomes owned without a type, warmth, formality or layer, the server fills in the
+  usual ones for its type (or what its name says: "overshirt", "sweater") and lists them in `check`; editing one of those facts clears it from `check`. Becoming owned without `purchase_date` sets this month.
+- `POST /api/items`: the same name, color, size and status again within 2 minutes is refused ("That's already in your closet."), unless it comes with `X-Waited: 1`:
+  it waited on the phone, where it counts as done already, so two of the same are two.
+- `PUT /api/items/laundry` {ids: [...], laundry: "clean" | "dirty"}: many at once.
+- `POST /api/outfits` / `PUT /api/outfits/<id>` {name, occasion, min_temp_c, max_temp_c, notes, items: [{item_id}]}: needs at least one piece, min below max; the same pieces as one of their outfits is refused
+  with its name. PUT keeps the look and changes only the fields sent (no `items` = the pieces stay). `PUT /api/outfits/<id>` {removed: true|false}: takes an outfit away, or back.
+- `PUT /api/outfits/<id>/idea` {action: "keep" | "skip" | "undo"}: undo puts a skipped or kept idea back among the new ones.
+- `PUT /api/review/<id>` {action: "approve" | "reject" | "undo"} (as now; undo also after approve while the new piece was never worn: it takes that piece out again).
+- `POST /api/wear` {item_ids | outfit_id, date, replace}: `date` = the phone's day (up to one day ahead of the server's is fine); `replace: true` = instead of what's logged that day.
+  `PUT /api/wear/day` {date, item_ids, onsite}: the whole day. The page always sends the date.
+- `POST /api/items/<id>/image`: the page shrinks the photo first (longest side 1600 px, JPEG); a file that isn't a whole picture is refused and the old one stays. `POST /api/items/<id>/image/undo`: the photo before.
+- `POST /api/find`: the same search while one waits or runs is refused. `POST /api/jobs/<id>/retry` after an error; `DELETE /api/jobs/<id>` while it waits, or to clear an error.
+- `PUT /api/profile` {key: text}: sizes and fit rules (exists).
+- `target_price` of an item ("Tell me at $__") exists on the server: the price watch sends a push when it's reached.
+- Runner only (127.0.0.1, not through the proxy): `/api/runner/next`, `/api/runner/done/<id>`, `/api/runner/reset` (at the runner's start: running checks go back in line once, the second time they become an error),
+  `/api/runner/back/<id>` (Claude or the network was out: wait for the next turn), `/api/picks/today` answers {stored: [[names...]...]} with what was really stored.
+
+# The next version : everything above still holds, this comes next to it.
+
+Reads
+- `GET /api/state`, new in `items[]`: `short` (tile name), `nick`, `hex`, `tone`, `rank` (0 base, 1 base or mid, 2 mid, 3 jacket, 4 bottom, 5 shoes, 9 not in the picture), `cut` and `offer` {src, w, h, made} or null, `asked` "" | "waiting" |
+  a sentence, `wash` {since, every, due} (every 0 = never), `worth` or null, `keep_out`, `wears`, `fits`; `check` may also name "fits". `history[]`: `said` "" | good | warm | cold | never, `low_f`, `high_f`.
+  Top level: `flat` (where the pieces lie in an outfit picture), `no_pairs` [[a, b]], `feel` {shift_f, n, text} or null, `sizes_learned`, `away` or null. `jobs[].result.picks[]`: `worth` when there's something to say.
+- `worth` {looks, ids (6 looks), with (5 pieces of theirs), spot (a sentence or ""), near {id, sim} or null, say (the short of it)}.
+- `GET /api/today?shuffle=N&day=YYYY-MM-DD&with=<id>` (all optional): `day` (the day it's about), `if_holds`, `head` {title, words, line}, `weather.week` (7 days), `weather.hours` [[hour, °F]] of that day, `low` (0 to 2 lines), `with` {id, note} or null.
+  Each pick: `title` (what to call it: the words of the tiles; `name` stays as it was), `line`, `pieces` [[id, a few words]], `swapped`, `wash` (names of what's in the wash now). `line` "" and `pieces` [] on picks of an older morning job.
+  A day further than six ahead: 400. `with`: unknown 404, not theirs yet or a keepsake 400. Nothing of `with` is kept.
+  `why` and `note` of an automatic pick go with the forecast of the moment, like `line`. What they changed themselves (`swapped`) stays in its set all day whatever the forecast does; `note` says it when the weather
+  turned against it (days with plans). `picks` can be more than three when they changed more than three of a set. `everyday: true`: an everyday outfit on a day with casual plans.
+  On the last days of a trip the days after it are marked `home: true` in `weather.week` and have the weather at home; asked for one, `weather.place` is the name of the home and `now_f`, `feels_f` are null.
+- `taste` in the state holds `top_worn_pairs`, `skipped_sets`, `kept`, `skipped` and `wear_days`; what only the picks need isn't sent any more.
+- `GET /api/today/swap?ids=1,2,3&out=2&day=`: {out, title, options [{id, why, ok}], note}. id 0 = no jacket. No options: `note` says so.
+- `GET /api/looks`: also `goes` {id: [[partner, days worn together, looks with both]]} and `in_looks` {id: n} (missing = 0).
+- `GET /api/worth?pid=487220` ("321-487220" is fine): {name, pid, category, price_usd, regular_usd, on_sale, image_url, url, size, colors [{name, code, worth}]}. It can take up to four seconds longer when two are asked in a row.
+
+Writes (answer with the whole state unless said otherwise)
+- `PUT /api/today/swap` {day, shuffle, n, ids, out, in} or {day, shuffle, n, ids, undo: true}: answers like `GET /api/today` for that day and set. `ids` = `item_ids` of the pick as it's shown.
+- `POST /api/today/no` {item_ids, name, look}: "Not my style". It's in `removed` with `idea: true`; `PUT /api/outfits/<id>/idea` {action: "undo"} takes it back.
+- `PUT /api/pairs` {a, b, together: false | true}. `PUT /api/wear/verdict` {date, said}. `PUT /api/feel` {reset: true}. `PUT /api/away` {all: true | false}.
+- `PUT /api/items/<id>`: also `nick` (40 characters), `keep_out`, `wears` (0 to 60, null = usual), `fits` ("" | right | small | big).
+- `PUT /api/items/<id>/picture` {do: use | keep | photo | cut | make}. "cut" a second time goes back to the one before.
+- After any of these the picks can be others: ask for `/api/today` again.
+
+Runner and helper only (403 through the proxy)
+- `GET /api/runner/todo` {todo: [...]}, `POST /api/runner/file?item=12` (raw picture) {name}, `POST /api/runner/did` {task, ok, result | error, again}. With `again` the task is left out until then; without it nobody asks again.
+  A cut that comes back empty (somebody wears the piece) is followed by one `make` for that photo, only to offer it.
+- `POST /api/runner/away`: the travel app's `on-trip`, or {} at home; answers {ok, away}. 400 while the city's position or time zone isn't known: then everything stays as at home.
+- `GET /api/picks/candidates`: also `weather.hours`, `weather.week`, `feel`, and `shown: true` on what they saw already: the first set in its order, then what they changed in later sets (more than three then).
+  `POST /api/picks/today`: also `line`, `pieces` [[id, text]], and `auto: true` for one nobody wrote about (it keeps the app's own text). What they changed and isn't in the sets stays where it was, first in its set.
+- `GET /api/packing-context`: also `short` {id: name}, `not_together` [lines], `unworn` (a sentence or ""), `learned` [lines].
+
+# For anyone : everything above still holds, this comes next to it.
+
+Who gets in
+- `LOGIN=password` (standard): every request needs the login (a cookie) or `X-Runner-Key`; without: 401 `{"error", "login": "/login"}`, a page is sent to /login. `/api/runner/*`, `/api/picks/candidates` stay for the worker: a signed-in browser gets 403 at `/api/runner/*`
+  and `POST /api/picks/today`. `LOGIN=proxy`: as before. The key is made at the first start (`runner.key` next to the database, 0600).
+- `APP_NAME` fills in `/manifest.webmanifest`, the title of the page and its `data-name`.
+
+Settings
+- `GET /api/state` -> `settings`: {home {name, lat, lon, tz, country_iso} | null, currency, temp "C"|"F", clock "12"|"24", week_start "mon"|"sun", about, languages, setup_done, tz (the phone's, while there's no home), rules, runs "warm"|"normal"|"cold", work {on, label, rule},
+  avoid_near_face [colors], tonal, fitted_wide, packs_on [ids], shops ["uniqlo"]}. `PUT /api/settings`: only what's sent changes (also inside `work`); an unknown or odd one: 400. The first home, during the setup, brings currency, units, clock and week along.
+  tonal false: a layer always has another color than the top and the bottom. fitted_wide false: a fitted top over wide pants only under something open.
+- A change of home, runs, tonal, fitted_wide, avoid_near_face or work makes today's and later picks anew.
+- `GET /api/places/search?q=`: {places [{name, region, lat, lon, tz, country_iso}]}; 500 with a sentence when the search can't be reached.
+- Money: columns and fields named `*_usd` and `price` hold amounts in `settings.currency`. Nothing is converted. Temperatures and wind in the API stay °F and mph; sentences the server writes are in their units.
+- `features` {name: true | false}: claude, browser, push, cutout, comfy, deals, orders (as the worker said), worker, login, weather (there's a home), work, uniqlo, looks (there's a looks.json), describe, find, prices (both need the browser), ideas. The page shows only what's on.
+- `packs` [{id, name, line}]: the style guides to choose from. `colors`: the names a draft can have.
+
+Clothes
+- `category` also "dress" (dresses, jumpsuits: one piece for the place of a top and a bottom; `rank` 4). New types: dress, jumpsuit, skirt, leggings, blouse, bodysuit, heels, flats, tights, scarf, hat, gloves, bag, jewelry, tie, glasses, watch.
+- `items[]`: `work` 0 | 1 (for work days too) | 2 (only for them), `no_rain` 0 | 1; both in `PUT /api/items/<id>`. `tone` also green, pink, yellow, purple. `worth` is null without looks when there's nothing else to say.
+- `onsite_days` is empty while `settings.work.on` is false. The setting's label is what a work day is called.
+- Without a home `/api/today` has picks for a mild day, and `weather.error` says what's missing. `/api/picks/candidates` answers 503 then.
+
+New clothes from photos
+- `POST /api/drafts?color=navy` (raw JPEG, PNG or WebP; `color`: a first guess, one of `colors`; X-Once works): a photo that waits. What a camera writes into a JPEG (the place) is taken out.
+- `drafts[]` in the state: {id, image, facts {category, subcategory, color_name, brand, name, fabric, pattern, warmth, formality, season, size, price, notes, work, no_rain, layer_role, fit}, sure 0-1 | null, note, state "" | "looking" | "error"}.
+- `POST /api/drafts/save` {items [{id, and what they changed}]}: into the closet; the category is enough. Once is enough: a saved one is left alone. `POST /api/drafts/unsave` {ids}: back again (400 when it was worn or is in an outfit).
+  `PUT /api/drafts/<id>` {removed: true | false}. `POST /api/drafts/describe` {ids}: Claude looks (again).
+
+The worker
+- `GET /api/runner/profile`: {home, currency, temp, clock, about, languages, rules, runs, work, sizes, shops, packs_on, avoid_near_face, tonal, fitted_wide, features, app_name}. `sizes` is `size_profile` without empty lines; from the setup: sizing "women" | "men" | "both", size_system, top_regular, dress, pants_waist, pants_length, shoe_us | shoe_eu | shoe_uk | shoe_cm.
+- `POST /api/runner/hello` {claude, browser, push, cutout, comfy, deals, orders, version}. `runner_away` after 15 minutes without a word (30 for a worker that never said hello).
+- Job `describe`: params {photos [{draft, src}] (at most 8), categories, subcategories {category: [types]}, colors, at}. It's handed out first of all, 2.5 seconds after its last photo. The answer {status, items [...]}: each fact is checked by itself, an odd one is left out; a photo without an item is "error".

@@ -1,0 +1,7 @@
+{"type":"object","properties":{
+ "status":{"type":"string","enum":["ok","partial","blocked"]},
+ "items":{"type":"array","items":{"type":"object","properties":{
+   "id":{"type":"integer"},"price_usd":{"type":["number","null"]},"regular_usd":{"type":["number","null"]},
+   "on_sale":{"type":"boolean"},"in_stock_my_size":{"type":["boolean","null"]},"stock_note":{"type":"string"},
+   "url":{"type":"string"},"note":{"type":"string"}},"required":["id","price_usd","note"]}},
+ "note":{"type":"string"}},"required":["status","items"]}

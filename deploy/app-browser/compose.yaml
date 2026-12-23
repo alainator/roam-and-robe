@@ -1,0 +1,60 @@
+# The Chrome that Roam and Robe share for their checks. Its own stack: neither app owns it.
+name: app-browser
+
+services:
+  chrome:
+    image: lscr.io/linuxserver/chrome:latest
+    container_name: roam-robe-chrome
+    hostname: roam-robe-chrome                  # fixed: Chrome writes it into its profile
+    restart: unless-stopped
+    networks:
+      browser_net: {aliases: [browser]}      # the workers reach the connector as http://browser:8931/mcp
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: ${TZ:-UTC}
+      CHROME_CLI: "--user-data-dir=/config/chrome-profile --remote-debugging-port=9222 ${START_PAGE:-about:blank}"
+    volumes:
+      - ./chrome-config:/config
+      - ./chrome-policy:/etc/opt/chrome/policies/managed:ro
+      - ./chrome-health.sh:/usr/local/bin/chrome-health:ro
+    ports: ["127.0.0.1:8931:8931"]
+    shm_size: 1gb
+    mem_limit: 4g
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/chrome-health"]
+      interval: 30s
+      timeout: 28s
+      retries: 3
+      start_period: 60s
+    logging: &log
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  # Passes Chrome's web screen to the reverse proxy; Chrome itself can't reach the apps.
+  chrome-gw:
+    image: alpine/socat:latest
+    container_name: roam-robe-chrome-gw
+    restart: unless-stopped
+    networks: [proxy, browser_net]
+    command: ["TCP-LISTEN:3000,fork,reuseaddr", "TCP:roam-robe-chrome:3000"]
+    mem_limit: 64m
+    logging: *log
+
+  # The connector between Claude and that Chrome.
+  browser:
+    image: mcr.microsoft.com/playwright/mcp:latest
+    container_name: roam-robe-browser
+    restart: unless-stopped
+    network_mode: "service:chrome"
+    depends_on: [chrome]
+    command: ["--cdp-endpoint", "http://127.0.0.1:9222", "--host", "0.0.0.0", "--port", "8931",
+              "--allowed-hosts", "127.0.0.1:8931,localhost:8931,browser:8931",
+              "--blocked-origins", "${BLOCKED_ORIGINS:-}"]
+    environment: {NODE_OPTIONS: "--max-old-space-size=1024"}   # (a long hotel search filled the 256 MB it takes by itself)
+    mem_limit: 1536m
+    logging: *log
+
+networks:
+  proxy: {external: true, name: "${PROXY_NETWORK:-proxy}"}
+  browser_net: {name: browser_net, driver: bridge}

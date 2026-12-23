@@ -1,0 +1,217 @@
+{
+ "type": "object",
+ "properties": {
+  "status": {
+   "type": "string",
+   "enum": [
+    "ok",
+    "partial",
+    "error"
+   ]
+  },
+  "weather_summary": {
+   "type": "string",
+   "description": "2-4 plain sentences: what it will feel like, per place if different"
+  },
+  "clothing": {
+   "type": "string",
+   "description": "how to dress: layers, evenings, rain, shoes, any dress norms (temples, clubs, festival)"
+  },
+  "bag_plan": {
+   "type": "string",
+   "description": "how much to pack: bag type/size and how many days of clothes, given the trip length and laundry"
+  },
+  "laundry_plan": {
+   "type": "string",
+   "description": "when/where to do laundry on this trip, in 1-3 sentences"
+  },
+  "laundry": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "option": {
+      "type": "string",
+      "description": "self-service laundromat, wash-dry-fold, hotel laundry, apartment washer, etc."
+     },
+     "price_local": {
+      "type": "string"
+     },
+     "price_usd": {
+      "type": "string"
+     },
+     "where": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "option",
+     "price_usd"
+    ]
+   }
+  },
+  "packing": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "category": {
+      "type": "string"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "item": {
+         "type": "string"
+        },
+        "qty": {
+         "type": "string"
+        },
+        "why": {
+         "type": "string"
+        },
+        "ids": {
+         "type": "array",
+         "items": {
+          "type": "integer"
+         },
+         "description": "clothes and shoes: the #numbers of the closet pieces on this line, e.g. [5]; empty for everything else"
+        },
+        "must": {
+         "type": "boolean",
+         "description": "true for the at most 6 things the trip fails without: passport, authorization, cards, medicine"
+        },
+        "last": {
+         "type": "boolean",
+         "description": "true for what's packed on the last morning: charger, toothbrush"
+        },
+        "daily": {
+         "type": "string",
+         "enum": [
+          "underwear",
+          "socks",
+          ""
+         ],
+         "description": "for the underwear line and the socks line"
+        }
+       },
+       "required": [
+        "item"
+       ]
+      }
+     }
+    },
+    "required": [
+     "category",
+     "items"
+    ]
+   }
+  },
+  "local_notes": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "description": "plugs/voltage, cash vs card, tipping, mosquitoes, sunset times, events that change what to bring"
+  },
+  "sources": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     },
+     "lang": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ]
+   }
+  },
+  "note": {
+   "type": "string"
+  },
+  "allowance": {
+   "type": "string",
+   "description": "what the tracked fare allows (personal item / carry-on / checked) and size limits, or 'unknown'"
+  },
+  "bag_choice": {
+   "type": "string",
+   "description": "one line: the bag setup this guide is packed for, e.g. 'Under-seat backpack only (personal item, ~17x10x9 in)'"
+  },
+  "upgrade_options": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "option": {
+      "type": "string"
+     },
+     "cost_usd": {
+      "type": "string"
+     },
+     "worth_it": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "option",
+     "cost_usd"
+    ]
+   },
+   "description": "ways to get more bag space (add a bag, upgrade fare) with cost and whether it's worth it"
+  },
+  "bags": {
+   "type": "string",
+   "description": "the bags, at most 30 characters, e.g. '45 L bag + 15 L pack'"
+  },
+  "laundry_every": {
+   "type": [
+    "number",
+    "null"
+   ],
+   "description": "days between two washes in this plan; null when nothing is washed on the trip"
+  },
+  "outfits": {
+   "type": "array",
+   "description": "5 or 6 outfits by occasion, only from pieces on the packing list",
+   "items": {
+    "type": "object",
+    "properties": {
+     "for": {
+      "type": "string",
+      "description": "the occasion in 1 to 3 words, e.g. 'On the plane', 'Warm day', 'Dinner out'"
+     },
+     "ids": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "description": "the #numbers: a top (and layers), one bottom, one pair of shoes"
+     }
+    },
+    "required": [
+     "for",
+     "ids"
+    ]
+   }
+  }
+ },
+ "required": [
+  "status",
+  "weather_summary",
+  "packing",
+  "note"
+ ]
+}

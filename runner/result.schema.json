@@ -1,0 +1,13 @@
+{"type":"object","properties":{
+ "status":{"type":"string","enum":["ok","blocked","no_results","error"]},
+ "note":{"type":"string"},
+ "source_url":{"type":"string"},
+ "price_label":{"type":"string","description":"Google's low/typical/high label if shown, else empty"},
+ "usual_low_usd":{"type":"number","description":"lower end of the usual price range for this search, if the page shows one ('usually $300-700'), else 0"},
+ "usual_high_usd":{"type":"number","description":"upper end of it, else 0"},
+ "saves_usd":{"type":"number","description":"X when the page says '$X cheaper than usual', else 0"},
+ "options":{"type":"array","maxItems":5,"items":{"type":"object","properties":{
+   "price_usd":{"type":"number"},"airlines":{"type":"string"},"from_airport":{"type":"string"},"to_airport":{"type":"string"},
+   "depart":{"type":"string","description":"local time the first flight leaves, always like '4:35 PM'"},"return":{"type":"string"},"stops":{"type":"integer"},"duration":{"type":"string"},"summary":{"type":"string"}},
+   "required":["price_usd","airlines","depart","stops","summary"]}}},
+ "required":["status","options","note"]}

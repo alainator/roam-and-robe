@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+data/
+out/
+pw
+# never in here: keys, settings and what belongs to one person
+.env
+!.env.example
+runner.key
+*.key
+secrets/
+*.db
+*.db-wal
+*.db-shm
+*.lock
+private/
+*.onnx

@@ -1,0 +1,11 @@
+{"type":"object","properties":{
+ "status":{"type":"string","enum":["ok","partial","none","blocked"]},
+ "picks":{"type":"array","maxItems":8,"items":{"type":"object","properties":{
+   "brand":{"type":"string"},"name":{"type":"string"},"color_name":{"type":"string"},
+   "category":{"type":"string","enum":["top","bottom","outer","dress","shoes","accessory"]},
+   "price_usd":{"type":["number","null"]},"regular_usd":{"type":["number","null"]},"on_sale":{"type":"boolean"},
+   "store":{"type":"string"},"url":{"type":"string"},"image_url":{"type":"string"},
+   "size_to_buy":{"type":"string"},"in_stock_my_size":{"type":["boolean","null"]},
+   "why":{"type":"string"},"closet_overlap":{"type":"string"}},
+   "required":["brand","name","store","url","price_usd","why"]}},
+ "note":{"type":"string"}},"required":["status","picks"]}

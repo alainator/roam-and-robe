@@ -1,0 +1,18 @@
+{"type":"object","properties":{
+ "status":{"type":"string","enum":["ok","partial","error","blocked"]},
+ "hotels":{"type":"array","items":{"type":"object","properties":{
+   "name":{"type":"string"},
+   "area":{"type":"string","description":"neighborhood and what's walkable from it (bars, food, transit)"},
+   "rating":{"type":"string","description":"e.g. '4.6 Google (1,200 reviews)'"},
+   "official_url":{"type":"string","description":"the hotel's OWN website (or its chain's site), never an OTA; https"},
+   "direct_total_usd":{"type":"number","description":"total for the whole stay incl. taxes/fees when booking direct (official site rate)"},
+   "direct_nightly_usd":{"type":"number"},
+   "price_note":{"type":"string","description":"where the direct price came from (Google Hotels 'Official site' row, or the hotel's booking engine), room type, and whether taxes are included"},
+   "cancellation":{"type":"string","description":"cancellation terms of that direct rate, e.g. free cancellation until Jun 16, or non-refundable"},
+   "direct_deals":{"type":"string","description":"ways to pay less booking direct: free loyalty member rate, best-rate guarantee / price match (and its terms), promo codes, direct-only perks (breakfast, late checkout), early-booking rates"},
+   "card_credit":{"type":"string","description":"the hotel list or credit of the traveler's card or points programme it belongs to, per a public page; else empty"},
+   "why":{"type":"string","description":"why it fits this traveler, 1-3 sentences"},
+   "sources":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"url":{"type":"string"}},"required":["url"]}}},
+  "required":["name","why"]}},
+ "note":{"type":"string"}},
+ "required":["status","hotels","note"]}

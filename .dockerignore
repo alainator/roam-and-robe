@@ -1,0 +1,6 @@
+*
+!runner
+!worker
+**/__pycache__
+**/*.key
+runner/units
