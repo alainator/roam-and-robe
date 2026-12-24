@@ -1261,7 +1261,7 @@ def judge(job: dict, res: dict) -> tuple[bool, str]:
         ok = bool(res.get("ideas"))
         note = note or ("" if ok else "Nothing that fits was found for these days.")
     elif kind == "describe":
-        ok = bool(res.get("items"))
+        ok = bool(res.get("items") or (res.get("look") or {}).get("pieces"))
     elif kind == "find":
         ok = isinstance(res.get("picks"), list) and (status in ("ok", "partial", "none") or bool(res["picks"]))
     else:

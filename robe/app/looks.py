@@ -264,6 +264,30 @@ SWAP = {"tee": {"graphic tee": .82, "long-sleeve tee": .74, "tank": .6, "polo": 
 FIT = {("wide", "straight"): .84, ("wide", "tapered"): .56, ("wide", "slim"): .5, ("straight", "tapered"): .84, ("straight", "slim"): .72, ("tapered", "slim"): .92}
 TOPS = {"blouse", "bodysuit", "tee", "graphic tee", "long-sleeve tee", "tank", "polo", "shirt", "denim shirt", "flannel", "overshirt", "turtleneck", "sweater", "cable sweater", "cardigan", "sweatshirt", "hoodie", "zip hoodie", "knit vest",
         "light jacket", "denim jacket", "chore coat", "fleece jacket", "blazer", "down jacket", "padded vest", "parka", "coat", "shell"}
+ONE_PIECE = ("dress", "jumpsuit")   # (in a look they have the place of the pants, and need no top)
+# what a look can be made of, for whoever adds one: {what it's called on the page: its types}
+OF_LOOKS = {"Tops": ("tee", "graphic tee", "long-sleeve tee", "tank", "polo", "shirt", "denim shirt", "blouse", "bodysuit", "turtleneck", "flannel", "overshirt", "sweater", "cable sweater", "knit vest", "cardigan", "sweatshirt", "hoodie", "zip hoodie"),
+            "Jackets": ("light jacket", "denim jacket", "chore coat", "fleece jacket", "blazer", "padded vest", "shell", "down jacket", "parka", "coat"),
+            "Bottoms": ("jeans", "trousers", "chinos", "cargo pants", "sweatpants", "shorts", "skirt", "leggings"), "One piece": ONE_PIECE,
+            "Shoes": ("low sneakers", "canvas sneakers", "high-tops", "running shoes", "boots", "suede shoes", "leather shoes", "loafers", "heels", "flats", "sandals"),
+            "Extras": ("belt", "socks", "tights", "scarf", "cap", "beanie", "hat", "bag", "backpack", "tie", "gloves", "glasses", "jewelry", "watch")}
+
+
+def slots(types: list) -> list:
+    """Where each piece of a look belongs, by its type and the order from the skin out: the first top is the inner one, the next the middle one; a second jacket or a third top is an extra."""
+    out, tops, had = [], 0, set()
+    for t in types:
+        part = next((k for k, v in OF_LOOKS.items() if t in v), "Extras")
+        if part == "Tops":
+            slot, tops = ("inner", "mid", "outer")[tops] if tops < 3 else "extra", tops + 1
+        else:
+            slot = {"Jackets": "outer", "Bottoms": "bottom", "One piece": "bottom", "Shoes": "shoes"}.get(part, "extra")
+        slot = "extra" if slot in had else slot
+        had.add(slot)
+        out.append(slot)
+    return out
+
+
 WEIGHT = {"bottom": 3.0, "outer": 3.0, "mid": 2.5, "inner": 1.6, "shoes": 1.6}
 
 
@@ -371,7 +395,7 @@ def match(look: dict, pool: list, rnd=None, tab: dict | None = None) -> dict:
         yours.append({"p": k, "id": o["id"], "sim": round(s, 2), "exact": bool(ps[k].get("pid") and ps[k]["pid"] == o["pid"])})
     score = got / sum(w.values()) if w else 0.0
     ok = {y["p"]: y["sim"] for y in yours}
-    whole = any(ps[k]["slot"] == "bottom" for k in main) and tops
+    whole = any(ps[k]["slot"] == "bottom" for k in main) and tops or any(ps[k]["type"] in ONE_PIECE for k in main)
     all_there = bool(whole and not [k for k in missing if ps[k]["slot"] != "shoes"])
     return {"score": round(score, 3), "can": all_there and score >= .7, "whole": all_there, "yours": sorted(yours, key=lambda y: y["p"]), "missing": sorted(missing)}
 

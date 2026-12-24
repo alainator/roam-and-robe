@@ -77,7 +77,7 @@ def explain(cands: list, wx: dict, feel: dict | None = None, away: dict | None =
     ctx, who = app("/api/packing-context"), person("wardrobe")
     lines = {int(l.split("#", 1)[1].split(" ", 1)[0]): l for l in ctx["owned"]}
 
-    def looks(c):   # the outfit by Uniqlo's stylists a candidate follows (the app shows its picture next to the outfit)
+    def looks(c):   # the outfit a candidate follows, by a stylist or one they saved (the app shows its picture next to the outfit)
         k = c.get("look")
         return "" if not k else f"\n     LOOK: {k['trick']}" + ("; worn there: " + ", ".join(f"#{i} {t}" for i, t in k["worn"]) if k["worn"] else "")
     pool = "\n".join(f"[{n}] " + ("(SHOWN) " if c.get("shown") else "") + ("(EXPERIMENTAL colors) " if c.get("bold") else "") + " | ".join(lines.get(i, f"#{i}") for i in c["item_ids"]) + looks(c)
@@ -98,7 +98,7 @@ CANDIDATE OUTFITS (already checked for today's weather, clean pieces and their o
 {f"THEIR OWN RULES (in their words){chr(10)}{rules}{chr(10)}{chr(10)}" if rules else ""}STYLE LIBRARY (one entry per tradition or place; use these to name influences)
 {pack_digest(who)}
 
-Candidates with a LOOK line follow a real outfit by Uniqlo's stylists; the app shows its picture next to yours. Build "wear" and "tip" for
+Candidates with a LOOK line follow a real outfit, by a stylist or one they saved themselves; the app shows its picture next to yours. Build "wear" and "tip" for
 those on what that line says (which hem or collar shows, what is open, tucked or rolled), as far as it suits these pieces. When there are
 enough, give each set one or two of them; don't mention "LOOK" or "candidate" in your text.
 

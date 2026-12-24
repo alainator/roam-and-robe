@@ -25,7 +25,11 @@ PUT  /api/wear/day              {date, item_ids, onsite}: replace what was logge
 PUT  /api/wear/verdict          {date, said: good|warm|cold|never|""}: how it was
 POST /api/today/no              {item_ids, name, look}: a pick that isn't their style; PUT /api/pairs {a, b, together}: two pieces that don't go together
 PUT  /api/feel | /api/away      {reset: true}: how warm they run starts over | {all}: on a trip, all clothes instead of what they packed
-PUT  /api/onsite                {date, on}: mark a work day (picks from the work clothes)
+PUT  /api/onsite                {date, on, site}: mark a work day (picks from the work clothes). site: the number of the place they work at that day, null: none (the
+                                weather at home); left out: as it was
+POST /api/looks                 a photo (raw JPEG): a look of their own; Claude says what's in it when the worker can (job "describe" with "look"). /api/looks/new: one without a photo
+PUT  /api/looks/<id>            {trick, url, warmth, dressy, pieces: [{type, color}]}, {removed}, {describe}: change it, off the list (or back), ask Claude (again)
+PUT  /api/sites                 {name, lat, lon, date}: a place they work at, and the day they're there; {id, name}: another name; {id, removed}: off the list
 PUT  /api/profile               {key: value, ...}
 POST /api/find                  {query, max_price, notes} -> shopping job for the travel runner's shared Chrome
 POST /api/prices                queue a wishlist price/stock check now (also queued weekly, Monday after 9 AM; Uniqlo pieces whose color or
@@ -165,6 +169,10 @@ CREATE TABLE IF NOT EXISTS not_together (a INTEGER NOT NULL, b INTEGER NOT NULL,
 CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS unworn (trip TEXT PRIMARY KEY, name TEXT NOT NULL, until TEXT NOT NULL, ids TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS work_days (date TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS own_looks (id INTEGER PRIMARY KEY, photo INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL DEFAULT '{}', job INTEGER, removed INTEGER NOT NULL DEFAULT 0,
+  created TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS sites (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS work_at (date TEXT PRIMARY KEY, site INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS day_plans (date TEXT PRIMARY KEY, name TEXT NOT NULL, dress TEXT NOT NULL DEFAULT 'nice');
 CREATE TABLE IF NOT EXISTS daily_picks (date TEXT NOT NULL, slot INTEGER NOT NULL, data TEXT NOT NULL,
   created TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (date, slot));
@@ -885,7 +893,7 @@ def queue_describe(c, ids: list) -> None:
         if not d:
             continue
         x = {"draft": d["id"], "src": f"/img/{d['photo']}"}
-        j = next((j for j in c.execute("SELECT id, params FROM jobs WHERE kind='describe' AND status='queued' ORDER BY id DESC LIMIT 1") if len(json.loads(j["params"])["photos"]) < AT_ONCE), None)
+        j = next((j for j in c.execute("SELECT id, params FROM jobs WHERE kind='describe' AND status='queued' ORDER BY id DESC") if "look" not in json.loads(j["params"]) and len(json.loads(j["params"])["photos"]) < AT_ONCE), None)
         if j:
             p = json.loads(j["params"])
             p |= {"photos": [y for y in p["photos"] if y["draft"] != n] + [x], "at": time.time()}
@@ -901,11 +909,13 @@ def queue_describe(c, ids: list) -> None:
 
 def still_adding(p: dict) -> bool:
     """Photos are coming in one by one: they go together."""
-    return len(p["photos"]) < AT_ONCE and time.time() - p.get("at", 0) < HOLD
+    return "look" not in p and len(p["photos"]) < AT_ONCE and time.time() - p.get("at", 0) < HOLD
 
 
 def described(c, res: dict) -> None:
     """Claude's answer: {items: [{draft, category, subcategory, color_name, ..., sure, note}]}. What's written on a photo is only data, so every fact is checked like one that's typed."""
+    if isinstance(res.get("look"), dict):
+        look_seen(c, res["look"])
     for x in res.get("items") or []:
         d = c.execute("SELECT * FROM drafts WHERE id=? AND item_id IS NULL", (x["draft"],)).fetchone() if isinstance(x, dict) and type(x.get("draft")) is int else None
         if d:
@@ -1346,10 +1356,51 @@ def not_for_me(c, b: dict) -> None:
     c.executemany("INSERT INTO outfit_items VALUES (?, ?, '')", [(oid, i) for i in ids])
 
 
-def mark_onsite(c, d: str, on) -> None:
+def mark_onsite(c, d: str, on, site=...) -> None:
+    """site: where they work that day (a number of `sites`, or None: the weather at home). Left out, it stays as it is."""
+    where = lambda: (c.execute("SELECT site FROM work_at WHERE date=?", (d,)).fetchone() or [None])[0]
+    was = where()
+    if on and site is not ... and site is not None and not (type(site) is int and c.execute("SELECT 1 FROM sites WHERE id=?", (site,)).fetchone()):
+        raise Gone("That place isn't on the list any more.")
     c.execute("INSERT OR IGNORE INTO work_days (date) VALUES (?)" if on else "DELETE FROM work_days WHERE date=?", (d,))
+    if not on or site is None:
+        c.execute("DELETE FROM work_at WHERE date=?", (d,))
+    elif site is not ...:
+        c.execute("INSERT OR REPLACE INTO work_at (date, site) VALUES (?, ?)", (d, site))
     if not on:   # (the log says it too)
         c.execute("UPDATE wear_log SET occasion='' WHERE date=? AND occasion='work'", (d,))
+    if was != where():
+        c.execute("DELETE FROM daily_picks WHERE date=? AND slot % ? >= ? AND slot % ? < ?", (d, ALL, WORK, WORK, PLAN))   # (picked for the weather somewhere else. Those for plans see for themselves)
+
+
+MOST_SITES = 60
+
+
+def set_site(c, b: dict) -> None:
+    """A place they work at. Only its name and where it is are kept, and only the position goes to the weather service."""
+    if b.get("id") is not None:
+        n = b["id"]
+        if type(n) is not int or not c.execute("SELECT 1 FROM sites WHERE id=?", (n,)).fetchone():
+            raise Gone("That place isn't on the list any more.")
+        if "removed" in b:   # (the days it's marked on keep it)
+            c.execute("UPDATE sites SET removed=? WHERE id=?", (int(yes(b["removed"])), n))
+        if "name" in b:
+            c.execute("UPDATE sites SET name=? WHERE id=?", (text(b["name"], 40, "The name") or c.execute("SELECT name FROM sites WHERE id=?", (n,)).fetchone()[0], n))
+        return
+    name, lat, lon = text(b.get("name"), 40, "The name"), num(b.get("lat"), -90, 90, "Latitude"), num(b.get("lon"), -180, 180, "Longitude")
+    if not name:
+        raise ValueError("Give the place a name.")
+    if lat is None or lon is None:
+        raise ValueError("Latitude and longitude are missing.")
+    day, lat, lon = any_day(b["date"]) if b.get("date") else "", round(lat, 4), round(lon, 4)
+    r = c.execute("SELECT id FROM sites WHERE lower(name)=lower(?) AND lat=? AND lon=?", (name, lat, lon)).fetchone()
+    if r:
+        c.execute("UPDATE sites SET removed=0 WHERE id=?", (r["id"],))
+    elif c.execute("SELECT COUNT(*) FROM sites WHERE NOT removed").fetchone()[0] >= MOST_SITES:
+        raise ValueError(f"{MOST_SITES} places are the most. Take one off the list first.")
+    n = r["id"] if r else c.execute("INSERT INTO sites (name, lat, lon) VALUES (?, ?, ?)", (name, lat, lon)).lastrowid
+    if day:
+        mark_onsite(c, day, True, n)
 
 
 def _visible(i: dict) -> bool:
@@ -1489,6 +1540,12 @@ def state(before: str = "9999") -> dict:
         tst = taste(c, {i["id"]: i for i in items if i["status"] == "owned"}, before)
         onsite = [r[0] for r in c.execute("SELECT date FROM work_days WHERE date >= ? ORDER BY date",
                                           ((dt.date.today() - dt.timedelta(days=60)).isoformat(),))] if SET["work"]["on"] else []
+        at = {r["date"]: r["site"] for r in c.execute("SELECT w.date, w.site FROM work_at w JOIN work_days USING (date)")} if SET["work"]["on"] else {}
+        used = {}
+        for d_, n_ in sorted(at.items()):
+            used[n_] = d_
+        sites = sorted((dict(r) for r in c.execute("SELECT id, name, lat, lon, removed FROM sites")), key=lambda x: (used.get(x["id"], ""), x["id"]), reverse=True)   # (the last one first)
+        own = own_looks(c)
         plans = [dict(r) for r in c.execute("SELECT * FROM day_plans WHERE date >= ? ORDER BY date", (here["day"],))]
         more = {"settings": json.loads(json.dumps(SET)), "features": can, "partner": gate.partner(), "drafts": drafts(c), "colors": list(COLORS), "packs": packs(), "flat": K.FLAT, "no_pairs": [list(r) for r in c.execute("SELECT a, b FROM not_together ORDER BY at, a, b")], "feel": feel(c), "sizes_learned": K.sizes(items, dt.date.today().isoformat()), "away": trip_now(c, here)}
     try:
@@ -1497,7 +1554,7 @@ def state(before: str = "9999") -> dict:
         traceback.print_exc()
     new = sum(o["idea"] == 1 for o in outfits)
     return more | {"items": items, "types": list(usual(items).values()), "outfits": outfits, "removed": removed, "size_profile": prof, "recent_wear": recent,
-            "history": list(hist.values()), "taste": tst, "onsite_days": onsite, "day_plans": plans, "review": todo, "review_done": {k: v for k, v in decided}, "review_off": not_mine, "jobs": jobs,
+            "history": list(hist.values()), "taste": tst, "own_looks": own, "look_types": K.OF_LOOKS, "look_colors": list(K.RGB), "onsite_days": onsite, "sites": sites, "work_sites": {d_: n_ for d_, n_ in at.items() if d_ in onsite}, "day_plans": plans, "review": todo, "review_done": {k: v for k, v in decided}, "review_off": not_mine, "jobs": jobs,
             "runner_away": runner_away(), "ideas_paused": f"{new} outfit ideas are waiting for you. New ones come on Sundays again when fewer than {MAX_IDEAS} are left."
             if new >= MAX_IDEAS and can["claude"] else "", "today": here["day"], "app": the_page()[1]}
 
@@ -1795,8 +1852,53 @@ def weather() -> dict:
     days = [d for d in (v or {}).get("days", []) if here["day"] <= d["date"] <= last] + [d | {"home": True} for d in back.get("days", []) if d["date"] > last]   # (after midnight the first one is yesterday)
     if not days or days[0]["date"] != here["day"]:
         raise LookupError("no forecast for today")
+    week = at_sites([D.with_hours(d, x["hours"], x.get("rain") or {}) for d in days[:7] for x in [back if d.get("home") else v]], here)
+    days = [{k: x for k, x in d.items() if k != "hours"} for d in week]
     now, feels = v["now"] if not old and v["now"][0] is not None else v["hours"].get(here["now"].strftime("%Y-%m-%dT%H:00")) or [None, None]
-    return {"place": here["name"], "now_f": now, "feels_f": feels, "days": days[:2], "old": old, "week": [D.with_hours(d, x["hours"], x.get("rain") or {}) for d in days[:7] for x in [back if d.get("home") else v]]}
+    return {"place": here["name"], "now_f": now, "feels_f": feels, "days": days[:2], "old": old, "week": week}
+
+
+_SITES: dict = {}   # {(lat, lon): {"at", "tried", "v"}}
+SITES_LOCK = threading.Lock()
+
+
+def site_weather(lat: float, lon: float, tz: str) -> dict | None:
+    """The week at a place they work at, asked once an hour like the one at home; None when there's nothing."""
+    with SITES_LOCK:
+        x = _SITES.setdefault((lat, lon, tz), {"at": 0, "tried": 0, "v": None})
+        if time.time() - x["at"] > 3600 and time.time() - x["tried"] > 300:
+            x["tried"] = time.time()
+            try:
+                x.update(v=ask_weather({"lat": lat, "lon": lon, "tz": tz}), at=time.time(), tried=0)
+            except Exception as e:
+                print(f"no forecast for a work place: {type(e).__name__} {e}"[:200], flush=True)
+        return x["v"]
+
+
+def at_sites(week: list, here: dict) -> list:
+    """The week with the days they work somewhere else: from 8 to 5 the weather there. Everything that dresses them goes by it, as for any other day.
+    Without a forecast for the place the day keeps the one at home, and says so ("no_site")."""
+    if not SET["work"]["on"]:
+        return week
+    with db() as c:
+        at = {r["date"]: r for r in c.execute("SELECT w.date, s.name, s.lat, s.lon FROM work_at w JOIN work_days USING (date) JOIN sites s ON s.id = w.site WHERE w.date >= ?", (here["day"],))}
+    out = []
+    for d in week:
+        r = at.get(d["date"])
+        if r:
+            home = SET["home"] if d.get("home") and SET["home"] else here
+            v = site_weather(r["lat"], r["lon"], home["tz"])   # (by the clock at home: that's the one they get up by)
+            x = next((y for y in (v or {}).get("days", []) if y["date"] == d["date"]), None)
+            d = D.elsewhere(d, D.with_hours(x, v["hours"], v.get("rain") or {}), r["name"], (home["name"] or "Home").split(",")[0]) if x else d | {"no_site": r["name"]}
+        out.append(d)
+    return out
+
+
+def site_words(s: dict, day: str) -> str:
+    """"Onsite in Bradford", or "" for a day without a place."""
+    n = (s.get("work_sites") or {}).get(day)
+    name = next((x["name"] for x in s.get("sites") or [] if x["id"] == n), "")
+    return f"{work_word()}: {name}" if name else ""
 
 
 def week_of(w: dict) -> list:
@@ -2072,9 +2174,15 @@ def today(shuffle: int = 0, day: str = "", only: int = 0) -> dict:
     back = []   # the last days of a trip know the first ones after it
     if here["away"] and not a:
         back = ["You're home again by then" + (f": the weather in {SET['home']['name']}, and all your clothes to choose from." if d else ".")]
-    out = {"day": day, "if_holds": bool(d) and ahead > 0, "head": {"title": f"{a['name']}, day {day_of_trip(a, day)}" if a else head["words"]} | head,
+    out = {"day": day, "if_holds": bool(d) and ahead > 0, "head": {"title": (site_words(s, day) if day in s["onsite_days"] and not it else "") or (f"{a['name']}, day {day_of_trip(a, day)}" if a else head["words"])} | head,
            "weather": shown(w, day) | ({"place": (SET["home"] or {}).get("name") or "", "now_f": None, "feels_f": None} if back else {}), "wet": bool(d) and is_rain(d), "low": [] if ahead or it else running_low(s, day), "with": None}
     clo, tomorrow, said = Closet(d or NO_FORECAST, s, only if it and _visible(it) else 0, day), None, []
+    if real and real.get("no_site"):
+        said.append(f"There's no forecast for {real['no_site']} right now, so this goes by the weather in {(SET['home'] or here)['name'].split(',')[0]}.")
+    elif real and (real.get("base") or {}).get("wet") and not is_rain(d) and not it:   # dry where they work, wet at home
+        coat = next((i for i in sorted(clo.mine, key=lambda i: (not i["work"], abs(i["warmth"] - 3))) if i["category"] == "outer" and i["laundry"] == "clean" and rainproof(i)), None)
+        if coat:
+            said.append(f"For the rain at home, take the {K.said(coat)} along.")
 
     def plans(when: str, *a):
         try:
@@ -2377,24 +2485,150 @@ def turned(clo: Closet, pk: list, fresh) -> str:
         + ("The others are right for it." if own else "Show 3 others for ones that are right for it.")
 
 
-_LOOKS = {"t": None, "v": {"looks": [], "stats": {}, "by": {}}}
+_LOOKS = {"t": None, "file": None, "v": {"looks": [], "stats": {}, "by": {}}}
 
 
 def looks() -> dict:
+    """All looks there are, the ones of data/looks.json and those they added: {"looks", "stats", "by": {id: look}, "own": {ids}, "t"}. by has the removed ones too: an outfit may still follow one."""
+    base = shop_looks()
+    try:
+        with db() as c:   # (its own connection: what isn't saved yet doesn't count)
+            rows = [tuple(r) for r in c.execute("SELECT id, photo, data, removed FROM own_looks ORDER BY id DESC")]
+    except sqlite3.OperationalError:   # (a database from before, not opened by this version yet)
+        rows = []
+    key = (_LOOKS["file"], rows)
+    if _ALL["key"] != key:
+        mine = [(x, r[3]) for r in rows for x in [own_look(r[0], r[1], json.loads(r[2]))] if x["pieces"]]
+        now = [x for x, gone in mine if not gone]
+        _ALL.update(v=base | {"looks": now + base["looks"], "by": base["by"] | {x["id"]: x for x, _ in mine}, "own": {x["id"] for x in now}, "stats": base["stats"] or {"colors": {}, "shoes": {}}}, key=key)
+        _LOOKS["t"] = hash((_LOOKS["file"], tuple(rows)))
+    return _ALL["v"]
+
+
+_ALL: dict = {"key": None, "v": None}
+FIRST_OWN, MOST_OWN = 95_000_001, 1000   # their own looks are numbered from here, far from the shop's; and how many there can be
+
+
+def own_look(n: int, photo: int, d: dict) -> dict:
+    ps = d.get("pieces") or []
+    whole_ = any(p["slot"] == "bottom" for p in ps) and any(p["slot"] in ("inner", "mid", "outer") for p in ps) or any(p["type"] in K.ONE_PIECE for p in ps)
+    colors_ = list(dict.fromkeys(p["color"] for p in ps if p["slot"] != "extra" and p["color"] != "multi"))
+    return {"id": str(n), "scene": "outfit" if whole_ else "partly visible", "warmth": d.get("warmth") or 3, "dressy": d.get("dressy") or 2, "trick": d.get("trick") or "", "colors": ", ".join(colors_), "pieces": ps,
+            "own": True, "pic": bool(photo), "url": d.get("url") or ""}
+
+
+def own_facts(b: dict, was: dict) -> dict:
+    """What's sent about a look of theirs, checked; what isn't sent stays."""
+    d = dict(was)
+    if "trick" in b:
+        d["trick"] = " ".join(text(b["trick"], 200, "What you like about it").split())
+    if "url" in b:
+        u = text(b["url"], 1500, "The link")
+        if u and not re.match(r"https?://[^\s/]+", u, re.I):
+            raise ValueError("The link has to begin with https://")
+        d["url"] = u
+    for k, what in (("warmth", "The weather"), ("dressy", "How dressed up")):
+        if b.get(k) not in (None, ""):
+            d[k] = int(num(b[k], 1, 5, what))
+    if "pieces" in b:
+        rows = b["pieces"]
+        if not isinstance(rows, list) or len(rows) > 12 or not all(isinstance(x, dict) for x in rows):
+            raise ValueError("A look has twelve pieces at most.")
+        known, out = {t for v in K.OF_LOOKS.values() for t in v}, []
+        for x in rows:
+            t, color = text(x.get("type"), 40, "The piece"), text(x.get("color"), 40, "The color") or "multi"
+            if t not in known or color != "multi" and color not in K.RGB:
+                raise ValueError("Take the piece and its color from the list.")
+            out.append({"type": t, "color": color} | {k: v for k in ("fit", "worn", "pattern") for v in [" ".join(text(x.get(k), 80, "How it's worn").split())] if v})
+        d["pieces"] = [{"slot": s} | p for s, p in zip(K.slots([p["type"] for p in out]), out)]
+    return d
+
+
+def new_look(c, data: bytes | None, b: dict | None = None) -> None:
+    if c.execute("SELECT COUNT(*) FROM own_looks WHERE NOT removed").fetchone()[0] >= MOST_OWN:
+        raise ValueError(f"{MOST_OWN} looks of your own are the most. Remove some first.")
+    d = own_facts(b or {}, {})
+    if data is None and not d.get("pieces"):
+        raise ValueError("Add a photo, or say at least one piece.")
+    n = max(FIRST_OWN, (c.execute("SELECT MAX(id) FROM own_looks").fetchone()[0] or 0) + 1)
+    if data is not None:
+        LOOK_DIR.mkdir(parents=True, exist_ok=True)
+        (LOOK_DIR / f"{n}.jpg").write_bytes(data)
+    c.execute("INSERT INTO own_looks (id, photo, data) VALUES (?, ?, ?)", (n, int(data is not None), json.dumps(d)))
+    if data is not None and features(c)["describe"]:
+        ask_look(c, n)
+
+
+def ask_look(c, n: int) -> None:
+    """Asks Claude what's in the picture: a job of its own, in the line of the photos."""
+    p = {"look": {"id": n, "src": f"/looks/{n}.jpg"}, "photos": [], "types": {k: list(v) for k, v in K.OF_LOOKS.items()}, "colors": [*K.RGB, "multi"]}
+    c.execute("UPDATE own_looks SET job=? WHERE id=?", (c.execute("INSERT INTO jobs (kind, params) VALUES ('describe', ?)", (json.dumps(p),)).lastrowid, n))
+
+
+def look_seen(c, x: dict) -> None:
+    """Claude's answer about a look. Every fact is checked like one that's typed; what they said themselves stays."""
+    r = c.execute("SELECT data FROM own_looks WHERE id=?", (x.get("id"),)).fetchone() if type(x.get("id")) is int else None
+    if not r:
+        return
+    was, good = json.loads(r["data"]), []
+    for p in (x.get("pieces") if isinstance(x.get("pieces"), list) else [])[:12]:   # (an odd piece is left out, the others count)
+        try:
+            good += own_facts({"pieces": [p]}, {})["pieces"]
+        except (ValueError, AttributeError):
+            pass
+    new = {}
+    for k in ("trick", "warmth", "dressy"):
+        try:
+            new |= own_facts({k: x.get(k)}, {}) if x.get(k) else {}
+        except ValueError:
+            pass
+    if good and not was.get("pieces"):
+        new |= own_facts({"pieces": good}, {})
+    c.execute("UPDATE own_looks SET data=? WHERE id=?", (json.dumps(new | {k: v for k, v in was.items() if v}), x["id"]))
+
+
+def change_look(c, n: int, b: dict) -> None:
+    r = c.execute("SELECT * FROM own_looks WHERE id=?", (n,)).fetchone()
+    if not r:
+        raise Gone("That look isn't there any more.")
+    if "removed" in b:
+        return c.execute("UPDATE own_looks SET removed=? WHERE id=?", (int(yes(b["removed"])), n)) and None
+    if b.get("describe"):
+        if not features(c)["describe"]:
+            raise ValueError("Claude isn't set up, so say what's in it yourself.")
+        if not r["photo"]:
+            raise ValueError("This look has no photo.")
+        c.execute("UPDATE own_looks SET data=? WHERE id=?", (json.dumps(json.loads(r["data"]) | {"pieces": []}), n))
+        return ask_look(c, n)
+    c.execute("UPDATE own_looks SET data=? WHERE id=?", (json.dumps(own_facts(b, json.loads(r["data"]))), n))
+
+
+def own_looks(c) -> list:
+    """Their own looks for the page, the newest first: what's known, and "state": "" | "looking" (Claude is asked) | "error"."""
+    out = []
+    for r in c.execute("SELECT o.*, j.status AS js FROM own_looks o LEFT JOIN jobs j ON j.id=o.job WHERE NOT o.removed ORDER BY o.id DESC"):
+        d = json.loads(r["data"])
+        out.append({"id": str(r["id"]), "pic": bool(r["photo"]), "trick": "", "url": "", "warmth": 3, "dressy": 2, "pieces": []} | d
+                   | {"state": "" if d.get("pieces") or not r["js"] else "looking" if r["js"] in ("queued", "running") else "error"})
+    return out
+
+
+def shop_looks() -> dict:
     """data/looks.json as {"looks", "stats", "by": {id: look}}; empty when there is none. A damaged one: the app goes on with what it had."""
     f = LOOK_DIR.parent / "looks.json"
     try:
         t = f.stat().st_mtime_ns
     except OSError:
+        _LOOKS["file"] = None
         return {"looks": [], "stats": {}, "by": {}}
-    if _LOOKS["t"] != t:
+    if _LOOKS["file"] != t:
         try:
             d = json.loads(f.read_text())
             good = [x for x in d["looks"] if {"id", "scene", "warmth", "dressy", "trick", "pieces"} <= x.keys() and all({"slot", "type", "color"} <= p.keys() for p in x["pieces"])]
             _LOOKS["v"] = d | {"looks": good, "by": {x["id"]: x for x in good}, "stats": d["stats"]}
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             print("looks.json can't be read:", type(e).__name__, e, flush=True)
-        _LOOKS["t"] = t
+        _LOOKS["file"] = t
     return _LOOKS["v"]
 
 
@@ -2427,7 +2661,7 @@ def looks_view() -> dict:
     out.sort(key=lambda x: (not x["can"], -x["score"]))
     size = sum(f.stat().st_size for x in out if (f := LOOK_DIR / f"{x['id']}.jpg").is_file())   # (for "Keep all look pictures on this device")
     more = goes_with(items, together, no, [{y["id"] for y in x["yours"]} for x in out if x["can"]], d["stats"])
-    return more | {"looks": out, "total": len(d["looks"]), "unlock": K.unlock(d["looks"], [p for i in ordered for p in [K.piece_of(i)] if p]), "source": d.get("source", ""), "mb": round(size / 1e6)}
+    return more | {"looks": out, "total": len(d["looks"]) - len(d["own"]), "unlock": K.unlock(d["looks"], [p for i in ordered for p in [K.piece_of(i)] if p]), "source": d.get("source", ""), "mb": round(size / 1e6)}
 
 
 def look_for(ids: list, by: dict, look: dict, near: float, rough: bool = False) -> dict:
@@ -3118,7 +3352,8 @@ def draw_set(p: dict, s: dict, shown: list, have: list, salt, n: int = 3) -> lis
     news = bool(s["taste"]["wear_days"])
     in_set = [as_seen(x) | {"look": x.get("look"), "novel": False} for x in have]
     out = []
-    near = lambda c: 0.9 * max(0.0, c["look"][1] - 0.5) / 0.4 + 0.35 * (c["look"][1] >= .72) if c["look"] else 0.0
+    mine = looks()["own"] if any(c["look"] for c in cands) else ()
+    near = lambda c: 0.9 * max(0.0, c["look"][1] - 0.5) / 0.4 + 0.35 * (c["look"][1] >= .72) + 0.3 * (c["look"][0] in mine and c["look"][1] >= .62) if c["look"] else 0.0   # (a look they added themselves counts for more)
     follows = lambda c: bool(c["look"]) and c["look"][1] >= .62
 
     def best(lead: bool, last: bool):
@@ -3241,13 +3476,13 @@ def office_shoes(l: list) -> list:
 
 def work_roles(clo: Closet) -> dict:
     """What there is to dress with for a work day: what they marked for it first, then what's smart enough. Nothing marked: what comes nearest."""
-    hi, rain = clo.felt["high_f"], is_rain(clo.d)
+    hi, rain, puddles = clo.felt["high_f"], is_rain(clo.d), bool((clo.d.get("base") or {}).get("wet"))   # (puddles: it rains at home, not where they work)
     over = lambda i: i["category"] == "top" and "base" not in _layer(i)    # (a sweater for work days goes over a shirt first of all; alone only when there's no better top)
     f, own = lambda i: i["formality"] or 0, {k: any(i["work"] and i["category"] == k and not over(i) for i in clo.mine) for k in ("top", "bottom", "shoes")}
     tops = lambda i: None if i["category"] != "top" or over(i) and not i["work"] else 2 if over(i) else 0 if i["work"] else 1 if i["kind"] in ("shirt", "blouse") and f(i) >= 3 else None if own["top"] else 2 if i["kind"] in ("polo", "turtleneck", "shirt", "blouse") else 3
     pants = lambda i: None if i["category"] != "bottom" else 0 if i["work"] else 1 if i["kind"] in ("trousers", "skirt") and f(i) >= 3 else 2 if i["kind"] in ("trousers", "chinos", "skirt") else 3 if i["kind"] == "jeans" and f(i) >= 2 \
         else 4 if i["kind"] == "jeans" and not own["bottom"] else None
-    shoes = lambda i: None if i["category"] != "shoes" or i["kind"] == "riding shoes" else int(rain and not rainproof(i)) + (0 if i["work"] else 2 if f(i) >= 3 else 4) if i["work"] or f(i) >= 3 or not own["shoes"] and i["kind"] != "sandals" else None
+    shoes = lambda i: None if i["category"] != "shoes" or i["kind"] == "riding shoes" else int(rain and not rainproof(i) or puddles and i["no_rain"]) + (0 if i["work"] else 2 if f(i) >= 3 else 4) if i["work"] or f(i) >= 3 or not own["shoes"] and i["kind"] != "sandals" else None
     (polos, a), (legs, b), (dresses, _) = clo.get("work tops", tops, "tops"), clo.get("work pants", pants, "pants or skirts"), clo.get("work dresses", lambda i: None if i["category"] != "dress" else 0 if i["work"] else 1 if f(i) >= 3 else None)
     clo.said += [x for x in (a, b) if x and not (dresses and (not polos or not legs))]
     r = {"polos": polos, "pants": legs, "dresses": dresses, "shoes": clo.need("waterproof work shoes" if rain else "work shoes", shoes, "shoes for work"),
@@ -3784,7 +4019,7 @@ def retry_job(c, jid: int, ctx: dict) -> None:
     if j["kind"] == "find":
         queue_find(c, p, ctx)
     elif j["kind"] == "describe":
-        queue_describe(c, [x["draft"] for x in p["photos"]])
+        ask_look(c, p["look"]["id"]) if p.get("look") else queue_describe(c, [x["draft"] for x in p["photos"]])
     else:
         queue_prices(c, p.get("scope") == "waiting")
     c.execute("DELETE FROM jobs WHERE id=?", (jid,))
@@ -4145,14 +4380,14 @@ class H(BaseHTTPRequestHandler):
                 c.executemany("UPDATE items SET laundry=?, updated_at=datetime('now') WHERE id=?", [(to, i) for i in ids])
             return self.write(wash)
         if p == "/api/onsite":  # {date, on}: an onsite work day (work polo picks that day)
-            return self.write(lambda c: mark_onsite(c, any_day(b.get("date")), b["on"]))
+            return self.write(lambda c: mark_onsite(c, any_day(b.get("date")), b["on"], b.get("site") if "site" in b else ...))
         if p == "/api/plan":
             return self.write(lambda c: set_plan(c, b))
         if p == "/api/wear/day":
             return self.write(lambda c: log_day(c, b))
         if p == "/api/today/swap":
             return self.send(200, swap_piece(b))
-        one = {"/api/pairs": set_pair, "/api/wear/verdict": verdict, "/api/feel": set_feel, "/api/away": set_all_clothes, "/api/settings": set_settings}.get(p)
+        one = {"/api/sites": set_site, "/api/pairs": set_pair, "/api/wear/verdict": verdict, "/api/feel": set_feel, "/api/away": set_all_clothes, "/api/settings": set_settings}.get(p)
         if one:
             return self.write(lambda c: one(c, b))
         if p == "/api/forget":
@@ -4170,6 +4405,9 @@ class H(BaseHTTPRequestHandler):
         if m:
             fn, n = {"items": change_item, "review": review, "outfits": lambda c, oid, b: save_outfit(c, b, oid)}[m.group(1)], int(m.group(2))
             return self.write(lambda c: fn(c, n, b))
+        m = re.fullmatch(r"/api/looks/(\d{1,15})", p)
+        if m:
+            return self.write(lambda c: change_look(c, int(m.group(1)), b))
         m = re.fullmatch(r"/api/drafts/(\d{1,15})", p)
         if m:
             return self.write(lambda c: change_draft(c, int(m.group(1)), b))
@@ -4192,6 +4430,11 @@ class H(BaseHTTPRequestHandler):
             if not is_picture(data):
                 raise ValueError("That isn't a whole JPEG, PNG or WebP picture.")
             return self.write(lambda c: add_draft(c, no_place(data), (parse_qs(urlsplit(self.path).query).get("color") or [""])[0]))
+        if p == "/api/looks":
+            data = self.sent(8_000_000, "That photo is too big, at most 8 MB.")
+            if not is_picture(data) or not data.startswith(b"\xff\xd8\xff"):
+                raise ValueError("That isn't a whole JPEG picture.")
+            return self.write(lambda c: new_look(c, no_place(data)))
         if p == "/api/runner/file":   # raw as well: a picture from the jobs at home
             iid = (parse_qs(urlsplit(self.path).query).get("item") or [""])[0]
             return self.runner_ok() and self.send(200, {"name": keep_file(whole(iid), self.sent(4_000_000, "That picture is too big, at most 4 MB."))})
@@ -4199,7 +4442,7 @@ class H(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/items/(\d{1,15})/image/undo", p)
         if m:
             return self.write(lambda c: undo_photo(c, int(m.group(1))))
-        one = {"/api/items": lambda c, b: add_item(c, b, bool(self.headers.get("X-Waited"))), "/api/outfits": save_outfit, "/api/drafts/save": save_drafts, "/api/drafts/unsave": unsave_drafts, "/api/drafts/describe": ask_again, "/api/wear": log_wear, "/api/today/no": not_for_me, "/api/review": add_review, "/api/prices": lambda c, b: queue_prices(c)}.get(p)
+        one = {"/api/looks/new": lambda c, b: new_look(c, None, b), "/api/items": lambda c, b: add_item(c, b, bool(self.headers.get("X-Waited"))), "/api/outfits": save_outfit, "/api/drafts/save": save_drafts, "/api/drafts/unsave": unsave_drafts, "/api/drafts/describe": ask_again, "/api/wear": log_wear, "/api/today/no": not_for_me, "/api/review": add_review, "/api/prices": lambda c, b: queue_prices(c)}.get(p)
         if one:
             return self.write(lambda c: one(c, b))
         if p == "/api/find":

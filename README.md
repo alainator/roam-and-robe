@@ -39,6 +39,8 @@ Then open http://127.0.0.1:8080 (Roam) and http://127.0.0.1:8081 (Robe). Tap wha
 ## Robe: clothes
 - **Closet**: add a piece from a photo; the type, color and warmth are filled in for you to check.
 - **Today**: outfits for the weather, the day and what's clean.
+- **Work days**: say where you work that day. The outfits follow the weather there, and you hear about the rain at home.
+- **Looks**: add a photo or a screenshot of an outfit you like, and see the nearest version from your own closet.
 - **Wear log, laundry, wishlist** with prices, and which outfits a new piece would open up.
 - **Style**: guides from many places, and your own rules. They suggest; you decide.
 

@@ -92,6 +92,10 @@ New clothes from photos
 - `drafts[]` in the state: {id, image, facts {category, subcategory, color_name, brand, name, fabric, pattern, warmth, formality, season, size, price, notes, work, no_rain, layer_role, fit}, sure 0-1 | null, note, state "" | "looking" | "error"}.
 - `POST /api/drafts/save` {items [{id, and what they changed}]}: into the closet; the category is enough. Once is enough: a saved one is left alone. `POST /api/drafts/unsave` {ids}: back again (400 when it was worn or is in an outfit).
   `PUT /api/drafts/<id>` {removed: true | false}. `POST /api/drafts/describe` {ids}: Claude looks (again).
+- `PUT /api/onsite` {date, on, site}: site is the number of a place they work at (`sites` in the state), null for none; left out it stays. `work_sites` says {date: site}.
+- `PUT /api/sites` {name, lat, lon, date} adds a place and marks the day; {id, name} renames; {id, removed} takes it off the list. Only the position goes to Open-Meteo.
+- A day of `weather.week` with `site` and `base`: from 8 to 5 the weather there, before and after that the one at home. Rain counts only there; `base.wet` says when it rains at home.
+- Looks of their own: `POST /api/looks` (raw JPEG) or `/api/looks/new` {pieces: [{type, color}], trick, url, warmth, dressy}; `PUT /api/looks/<id>` changes one, {removed} takes it off the list, {describe} asks Claude again. `own_looks` in the state, with `look_types` and `look_colors` to choose from. They get numbers from 95000001 and are in `/api/looks` with `own: true` as soon as their pieces are known. The job is `describe` with `look` in its params.
 
 The worker
 - `GET /api/runner/profile`: {home, currency, temp, clock, about, languages, rules, runs, work, sizes, shops, packs_on, avoid_near_face, tonal, fitted_wide, features, app_name}. `sizes` is `size_profile` without empty lines; from the setup: sizing "women" | "men" | "both", size_system, top_regular, dress, pants_waist, pants_length, shoe_us | shoe_eu | shoe_uk | shoe_cm.

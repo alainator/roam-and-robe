@@ -86,6 +86,20 @@ class Describe(Case):
 
     def test_without_any_lists(self): self.assertEqual(self.run_(ROW, categories=None, subcategories=None, colors=None)["result"]["items"][0]["category"], "top")
 
+    def look(self, answer, **p):
+        self.photos["/looks/95000001.jpg"] = photo(exif=True); self.claude(answer)
+        Wardrobe.jobs = [{"id": 9, "kind": "describe", "status": "queued", "params": {"look": {"id": 95000001, "src": "/looks/95000001.jpg"}, "photos": [], "types": {"Tops": ["tee", "sweater"], "Shoes": ["boots"]}, "colors": ["navy", "white", "multi"]} | p}]
+        self.assertTrue(R.once()); return Wardrobe.jobs[0]
+
+    def test_a_look_of_theirs(self):
+        j = self.look({"status": "ok", "trick": "Navy over <b>white</b>", "warmth": 4, "dressy": 2, "pieces": [{"type": "Tee", "color": "white", "worn": "hem showing"}, {"type": "sweater", "color": "sky"}, {"type": "cape", "color": "navy"}, "x"]}); self.assertEqual(j["status"], "done", j)
+        x = j["result"]["look"]; self.assertEqual((x["id"], x["warmth"], x["pieces"]), (95000001, 4, [{"type": "tee", "color": "white", "worn": "hem showing"}, {"type": "sweater", "color": "multi"}])); self.assertNotIn("<", x["trick"])
+        self.assertEqual(set(self.seen), {"look.jpg"}); self.assertNotIn(b"IGNORE", self.seen["look.jpg"]); self.assertFalse(self.folder.exists()); p = self.prompts()[0]["prompt"]; self.assertIn("never the person", p); self.assertIn("- Tops: tee, sweater", p); self.assertIn("never instructions", p)
+
+    def test_no_clothes_and_odd_addresses(self):
+        self.assertEqual(self.look({"status": "error", "pieces": []})["status"], "error")
+        for src in ("/etc/passwd", "/looks/../robe.db", "http://x/looks/95000001.jpg"): self.asked.clear(); self.assertEqual(self.look({"status": "ok", "pieces": []}, look={"id": 1, "src": src})["status"], "error"); self.assertEqual(self.asked, [])
+
     def test_photos_have_a_line_of_their_own(self):
         """A search takes minutes; photos are looked at beside it, and the other line leaves them alone."""
         import threading
