@@ -96,6 +96,8 @@ New clothes from photos
 - `PUT /api/sites` {name, lat, lon, date} adds a place and marks the day; {id, name} renames; {id, removed} takes it off the list. Only the position goes to Open-Meteo.
 - A day of `weather.week` with `site` and `base`: from 8 to 5 the weather there, before and after that the one at home. Rain counts only there; `base.wet` says when it rains at home.
 - Looks of their own: `POST /api/looks` (raw JPEG) or `/api/looks/new` {pieces: [{type, color}], trick, url, warmth, dressy}; `PUT /api/looks/<id>` changes one, {removed} takes it off the list, {describe} asks Claude again. `own_looks` in the state, with `look_types` and `look_colors` to choose from. They get numbers from 95000001 and are in `/api/looks` with `own: true` as soon as their pieces are known. The job is `describe` with `look` in its params.
+- The look book: `book` in the state, the newest page first: {id, date, name, place, note, item_ids, photo, low_f, high_f, trip, site, onsite}. A day they called good is a page by itself (id `d2026-12-24`); what they add to it makes it one with a number.
+  `POST /api/book?day=&page=` (raw JPEG): a photo of them. `PUT /api/book/<page>` {name, date, place, note, item_ids}, {photo: false} (the file is deleted), {removed}. Photos lie in `book/` in the data folder; no job and no prompt ever gets one.
 
 The worker
 - `GET /api/runner/profile`: {home, currency, temp, clock, about, languages, rules, runs, work, sizes, shops, packs_on, avoid_near_face, tonal, fitted_wide, features, app_name}. `sizes` is `size_profile` without empty lines; from the setup: sizing "women" | "men" | "both", size_system, top_regular, dress, pants_waist, pants_length, shoe_us | shoe_eu | shoe_uk | shoe_cm.

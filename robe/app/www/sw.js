@@ -12,7 +12,7 @@ self.addEventListener('activate', e => e.waitUntil((async () => { for (const k o
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url), p = u.pathname; if (r.method !== 'GET' || u.origin !== location.origin) return;
   if (r.mode === 'navigate') { if (p === '/') e.respondWith(page(e)); else if (p === '/share') e.respondWith(shared()); }   // (/signin stays the network's: the way to the login)
-  else if (p.startsWith('/img/')) e.respondWith(picture(e, PHOTOS)); else if (p.startsWith('/looks/')) e.respondWith(picture(e, LOOKS)); else if (p === '/icon.svg' || p.startsWith('/icons/')) e.respondWith(picture(e, PAGE));
+  else if (p.startsWith('/img/') || p.startsWith('/book/')) e.respondWith(picture(e, PHOTOS)); else if (p.startsWith('/looks/')) e.respondWith(picture(e, LOOKS)); else if (p === '/icon.svg' || p.startsWith('/icons/')) e.respondWith(picture(e, PAGE));
 });
 async function page(e){
   let copy; const have = saved(PAGE, '/'), net = fetch(e.request).then(async r => { if (app(r)) { copy = r.clone(); if (await have) await r.clone().arrayBuffer(); } return r; }), old = await have;   // (all of it: one that breaks off or stops half way is no page)

@@ -70,7 +70,7 @@ class Daily(Case):
 
     def test_a_bad_idea_doesnt_take_the_others_with_it(self):
         self.claude({"outfits": [self.idea(7, 2, 54, name="A"), self.idea(7, 1, 54, name="hot", min_temp_c=200), {"name": "half"}, self.idea(17, 1, 20, name="C")]}); D.ideas()
-        self.assertEqual(self.pushes, [("2 new outfit ideas", "A; C\nKeep or Skip them on the Outfits tab.", R.ROBE_URL + "#outfits")])
+        self.assertEqual(self.pushes, [("2 new outfit ideas", "A; C\nKeep or skip them in the Lookbook, under To try.", R.ROBE_URL + "#outfits/ideas")])
         self.assertNotIn("again", R.load(self.noted))
 
     def test_what_is_no_outfit(self):

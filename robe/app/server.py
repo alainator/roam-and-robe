@@ -28,6 +28,8 @@ PUT  /api/feel | /api/away      {reset: true}: how warm they run starts over | {
 PUT  /api/onsite                {date, on, site}: mark a work day (picks from the work clothes). site: the number of the place they work at that day, null: none (the
                                 weather at home); left out: as it was
 POST /api/looks                 a photo (raw JPEG): a look of their own; Claude says what's in it when the worker can (job "describe" with "look"). /api/looks/new: one without a photo
+POST /api/book?day=&page=        a photo of them (raw JPEG) for the look book: on the page `page`, else on the one of that day, else on a new one
+PUT  /api/book/<page>           {name, date, place, note, item_ids}, {photo: false}, {removed}: change a page. <page>: its number, d2026-12-24 (that day's) or new
 PUT  /api/looks/<id>            {trick, url, warmth, dressy, pieces: [{type, color}]}, {removed}, {describe}: change it, off the list (or back), ask Claude (again)
 PUT  /api/sites                 {name, lat, lon, date}: a place they work at, and the day they're there; {id, name}: another name; {id, removed}: off the list
 PUT  /api/profile               {key: value, ...}
@@ -93,6 +95,7 @@ PORT = int(os.environ.get("PORT", "8080"))
 HERE = Path(__file__).resolve().parent
 WWW = HERE / "www"
 IMG_DIR = Path(DB_PATH).parent / "images"
+BOOK_DIR = Path(DB_PATH).parent / "book"    # their own photos for the look book: only the page shows them, no job ever gets one
 LOOK_DIR = Path(DB_PATH).parent / "looks"   # pictures; what they show: looks.json next to it (tools/looks/build.py)
 IMG_TYPES = {b"\xff\xd8\xff": (".jpg", "image/jpeg"), b"\x89PNG": (".png", "image/png"), b"RIFF": (".webp", "image/webp")}
 IMG_NAME = re.compile(r"\d+-\d+\.(?:jpg|png|webp)")
@@ -171,6 +174,8 @@ CREATE TABLE IF NOT EXISTS unworn (trip TEXT PRIMARY KEY, name TEXT NOT NULL, un
 CREATE TABLE IF NOT EXISTS work_days (date TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS own_looks (id INTEGER PRIMARY KEY, photo INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL DEFAULT '{}', job INTEGER, removed INTEGER NOT NULL DEFAULT 0,
   created TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS book (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', place TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+  items TEXT NOT NULL DEFAULT '', photo TEXT NOT NULL DEFAULT '', removed TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS sites (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS work_at (date TEXT PRIMARY KEY, site INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS day_plans (date TEXT PRIMARY KEY, name TEXT NOT NULL, dress TEXT NOT NULL DEFAULT 'nice');
@@ -1291,7 +1296,9 @@ def day_said(c, d: str) -> tuple:
         return r["rating"], r["weather_json"]
     f = None if _WX["v"] else c.execute("SELECT data FROM forecast").fetchone()   # (what's known: nobody waits for the weather to log a day)
     x = next((x for x in (_WX["v"] or (json.loads(f[0]) if f else {})).get("days", []) if x["date"] == d), None)
-    return r["rating"] if r else None, json.dumps({"low_f": round(x["low_f"], 1), "high_f": round(x["high_f"], 1)}) if x else "{}"
+    a = pref(c, "away")   # (where they were stays with the day: a trip is a chapter of the look book)
+    v = ({"low_f": round(x["low_f"], 1), "high_f": round(x["high_f"], 1)} if x else {}) | ({"trip": a["name"]} if a and a["from"] <= d <= a["to"] else {})
+    return r["rating"] if r else None, json.dumps(v) if v else "{}"
 
 
 def verdict(c, b: dict) -> None:
@@ -1354,6 +1361,85 @@ def not_for_me(c, b: dict) -> None:
     v = {"name": " ".join(text(b.get("name"), 2000, "The name").split())[:120] or "A pick", "idea": 2, "was_idea": 0, "look": key if key in looks()["by"] else "", "decided": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")}
     oid = c.execute(f"INSERT INTO outfits ({', '.join(v)}) VALUES ({', '.join('?' * len(v))})", list(v.values())).lastrowid
     c.executemany("INSERT INTO outfit_items VALUES (?, ?, '')", [(oid, i) for i in ids])
+
+
+# ---------------- the look book: what they wore and liked. A day they called good is a page by itself; what they add to one (a photo, a name, a note) is kept in `book`
+BOOK_KEEP = 30   # days a page that was taken out can come back, with its photo
+
+
+def book_page(c, key: str) -> int:
+    """The number of the page `key` means: a number, "d2026-12-24" (the page of that day, made now if there's none) or "new"."""
+    if key == "new":
+        return c.execute("INSERT INTO book DEFAULT VALUES").lastrowid
+    if key.startswith("d"):
+        d = the_day(key[1:])
+        r = c.execute("SELECT id FROM book WHERE date=? ORDER BY removed != '', id LIMIT 1", (d,)).fetchone()
+        return r["id"] if r else c.execute("INSERT INTO book (date) VALUES (?)", (d,)).lastrowid
+    r = c.execute("SELECT id FROM book WHERE id=?", (whole(key),)).fetchone()
+    if not r:
+        raise Gone("That page isn't there any more.")
+    return r["id"]
+
+
+def no_photo(c, n: int) -> None:
+    """A photo that's taken off a page is really gone."""
+    r = c.execute("SELECT photo FROM book WHERE id=?", (n,)).fetchone()
+    if r and r["photo"]:
+        (BOOK_DIR / r["photo"]).unlink(missing_ok=True)
+        c.execute("UPDATE book SET photo='' WHERE id=?", (n,))
+
+
+def book_photo(c, data: bytes, day: str, page: str) -> None:
+    """On the page they chose; else on the page of that day, unless it has a photo already (then it's a page of its own)."""
+    if page:
+        n = book_page(c, page)
+        no_photo(c, n)
+    else:
+        d = the_day(day) if day else ""
+        r = c.execute("SELECT id, photo FROM book WHERE date=? AND removed='' ORDER BY photo != '', id LIMIT 1", (d,)).fetchone() if d else None
+        n = book_page(c, "d" + d) if d and not (r and r["photo"]) else book_page(c, "new")
+        c.execute("UPDATE book SET date=? WHERE id=?", (d, n))
+    BOOK_DIR.mkdir(parents=True, exist_ok=True)
+    os.chmod(BOOK_DIR, 0o700)
+    name = f"{n}-{time.time_ns() // 1_000_000}.jpg"
+    (BOOK_DIR / name).write_bytes(data)
+    c.execute("UPDATE book SET photo=?, removed='' WHERE id=?", (name, n))
+
+
+def change_page(c, key: str, b: dict) -> None:
+    if key == "new" and not (b.get("item_ids") or str(b.get("note") or b.get("name") or "").strip()):
+        raise ValueError("Add a photo, or tick what you wore.")
+    n = book_page(c, key)
+    for k, most, what in (("name", 120, "The name"), ("place", 80, "The place"), ("note", 2000, "The note")):
+        if k in b:
+            c.execute(f"UPDATE book SET {k}=? WHERE id=?", (text(b[k], most, what), n))
+    if "date" in b:
+        c.execute("UPDATE book SET date=? WHERE id=?", (the_day(b["date"]) if b["date"] else "", n))
+    if "item_ids" in b:
+        c.execute("UPDATE book SET items=? WHERE id=?", (json.dumps(pieces(c, b["item_ids"], 40)), n))
+    if b.get("photo") is False:
+        no_photo(c, n)
+    c.execute("UPDATE book SET removed=? WHERE id=?", (dt.date.today().isoformat() if yes(b.get("removed")) else "", n))   # (whatever is changed on it brings it back)
+    for r in c.execute("SELECT id FROM book WHERE removed != '' AND removed < ? AND photo != ''", ((dt.date.today() - dt.timedelta(days=BOOK_KEEP)).isoformat(),)).fetchall():
+        no_photo(c, r["id"])
+
+
+def the_book(c, hist: dict, owned: set) -> list:
+    """The pages, the newest first: {id, date, name, place, note, item_ids, photo, low_f, high_f, trip, site, onsite}. hist: what was logged, by day."""
+    where = {r["date"]: r["name"] for r in c.execute("SELECT w.date, s.name FROM work_at w JOIN sites s ON s.id=w.site")} if SET["work"]["on"] else {}
+    trips = {r["date"]: t for r in c.execute("SELECT date, weather_json FROM wear_log WHERE weather_json LIKE '%\"trip\"%'") for t in [json.loads(r["weather_json"]).get("trip")] if t}
+    rows = [dict(r) for r in c.execute("SELECT * FROM book")]
+    known = {r["date"] for r in rows if r["date"]}
+    rows += [{"id": f"d{d}", "date": d, "name": "", "place": "", "note": "", "items": "", "photo": "", "removed": ""} for d, h in hist.items() if h["said"] == "good" and d not in known]
+    out = []
+    for r in rows:
+        if r["removed"]:
+            continue
+        h = hist.get(r["date"]) or {}
+        ids = json.loads(r["items"]) if r["items"] else h.get("item_ids") or []
+        out.append({k: r[k] for k in ("date", "name", "place", "note")} | {"id": str(r["id"]), "item_ids": [i for i in ids if i in owned], "photo": f"/book/{r['photo']}" if r["photo"] else None,
+                    "low_f": h.get("low_f"), "high_f": h.get("high_f"), "trip": trips.get(r["date"], ""), "site": where.get(r["date"], ""), "onsite": bool(h.get("onsite"))})
+    return sorted(out, key=lambda x: (x["date"], x["photo"] or ""), reverse=True)
 
 
 def mark_onsite(c, d: str, on, site=...) -> None:
@@ -1545,7 +1631,7 @@ def state(before: str = "9999") -> dict:
         for d_, n_ in sorted(at.items()):
             used[n_] = d_
         sites = sorted((dict(r) for r in c.execute("SELECT id, name, lat, lon, removed FROM sites")), key=lambda x: (used.get(x["id"], ""), x["id"]), reverse=True)   # (the last one first)
-        own = own_looks(c)
+        own, pages = own_looks(c), the_book(c, hist, {i["id"] for i in items})
         plans = [dict(r) for r in c.execute("SELECT * FROM day_plans WHERE date >= ? ORDER BY date", (here["day"],))]
         more = {"settings": json.loads(json.dumps(SET)), "features": can, "partner": gate.partner(), "drafts": drafts(c), "colors": list(COLORS), "packs": packs(), "flat": K.FLAT, "no_pairs": [list(r) for r in c.execute("SELECT a, b FROM not_together ORDER BY at, a, b")], "feel": feel(c), "sizes_learned": K.sizes(items, dt.date.today().isoformat()), "away": trip_now(c, here)}
     try:
@@ -1554,7 +1640,7 @@ def state(before: str = "9999") -> dict:
         traceback.print_exc()
     new = sum(o["idea"] == 1 for o in outfits)
     return more | {"items": items, "types": list(usual(items).values()), "outfits": outfits, "removed": removed, "size_profile": prof, "recent_wear": recent,
-            "history": list(hist.values()), "taste": tst, "own_looks": own, "look_types": K.OF_LOOKS, "look_colors": list(K.RGB), "onsite_days": onsite, "sites": sites, "work_sites": {d_: n_ for d_, n_ in at.items() if d_ in onsite}, "day_plans": plans, "review": todo, "review_done": {k: v for k, v in decided}, "review_off": not_mine, "jobs": jobs,
+            "history": list(hist.values()), "taste": tst, "book": pages, "own_looks": own, "look_types": K.OF_LOOKS, "look_colors": list(K.RGB), "onsite_days": onsite, "sites": sites, "work_sites": {d_: n_ for d_, n_ in at.items() if d_ in onsite}, "day_plans": plans, "review": todo, "review_done": {k: v for k, v in decided}, "review_off": not_mine, "jobs": jobs,
             "runner_away": runner_away(), "ideas_paused": f"{new} outfit ideas are waiting for you. New ones come on Sundays again when fewer than {MAX_IDEAS} are left."
             if new >= MAX_IDEAS and can["claude"] else "", "today": here["day"], "app": the_page()[1]}
 
@@ -2218,7 +2304,7 @@ def today(shuffle: int = 0, day: str = "", only: int = 0) -> dict:
     except Exception:   # the weather, their own outfits and the log are still worth opening
         traceback.print_exc()
         pk, r = [], None
-        said.append("The picks didn't work out this time. Your own outfits are on the Outfits tab.")
+        said.append("The picks didn't work out this time. Your own outfits are in the Lookbook, under To try.")
     if len(pk) < 3 and r:
         these = "what's clean in your suitcase" if s["packed"] else "your clean clothes"
         said.append(f"Only {['', 'one outfit', 'two outfits'][len(pk)]} can be made from {these}." if pk else "" if said else f"Nothing {clean_ones(s)} goes together today.")
@@ -4344,9 +4430,9 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"weather": shown(w, day), "feel": s["feel"], "candidates": candidates(w, s, evening_picks(day))})
         if p == "/api/packing-context":
             return self.send(200, packing_context())
-        m = re.fullmatch(r"/(img)/(\d+-\d+\.(?:jpg|png|webp))", p) or re.fullmatch(r"/(looks)/(\d{8}\.jpg)", p)
+        m = re.fullmatch(r"/(img)/(\d+-\d+\.(?:jpg|png|webp))", p) or re.fullmatch(r"/(looks)/(\d{8}\.jpg)", p) or re.fullmatch(r"/(book)/(\d+-\d+\.jpg)", p)
         if m:
-            f = (IMG_DIR if m.group(1) == "img" else LOOK_DIR) / m.group(2)
+            f = {"img": IMG_DIR, "looks": LOOK_DIR, "book": BOOK_DIR}[m.group(1)] / m.group(2)
             if not f.is_file():
                 return self.send(404, {"error": "not found"})
             return self.send(200, f.read_bytes(), {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}[f.suffix], cache="private, max-age=31536000, immutable")
@@ -4405,6 +4491,9 @@ class H(BaseHTTPRequestHandler):
         if m:
             fn, n = {"items": change_item, "review": review, "outfits": lambda c, oid, b: save_outfit(c, b, oid)}[m.group(1)], int(m.group(2))
             return self.write(lambda c: fn(c, n, b))
+        m = re.fullmatch(r"/api/book/(new|d\d{4}-\d\d-\d\d|\d{1,15})", p)
+        if m:
+            return self.write(lambda c: change_page(c, m.group(1), b))
         m = re.fullmatch(r"/api/looks/(\d{1,15})", p)
         if m:
             return self.write(lambda c: change_look(c, int(m.group(1)), b))
@@ -4430,6 +4519,11 @@ class H(BaseHTTPRequestHandler):
             if not is_picture(data):
                 raise ValueError("That isn't a whole JPEG, PNG or WebP picture.")
             return self.write(lambda c: add_draft(c, no_place(data), (parse_qs(urlsplit(self.path).query).get("color") or [""])[0]))
+        if p == "/api/book":
+            data, q = self.sent(8_000_000, "That photo is too big, at most 8 MB."), {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+            if not is_picture(data) or not data.startswith(b"\xff\xd8\xff"):
+                raise ValueError("That isn't a whole JPEG picture.")
+            return self.write(lambda c: book_photo(c, no_place(data), q.get("day", ""), q.get("page", "")))
         if p == "/api/looks":
             data = self.sent(8_000_000, "That photo is too big, at most 8 MB.")
             if not is_picture(data) or not data.startswith(b"\xff\xd8\xff"):

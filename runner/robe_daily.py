@@ -379,7 +379,7 @@ brown, tan, beige) mix freely; one accent color per outfit is the safe way, unle
             log("wardrobe ideas: not taken", o.get("name"), why(e))
     log("wardrobe ideas: added", len(added), "packs", [p.stem for p in chosen])
     if added:
-        push(f"{len(added)} new outfit idea" + "s" * (len(added) > 1), "; ".join(added)[:500] + "\nKeep or Skip them on the Outfits tab.", tab="outfits")
+        push(f"{len(added)} new outfit idea" + "s" * (len(added) > 1), "; ".join(added)[:500] + "\nKeep or skip them in the Lookbook, under To try.", tab="outfits/ideas")
 
 
 def principles() -> str:

@@ -30,7 +30,7 @@ PICKS = [("Camel coat, oat sweater, brown cords", "coat-camel sweater-oat cords-
 OUTFITS = [("Library day", "Reading and writing", 6, 15, "The cardigan with the good pockets.", "cardigan-ink tee-stripe chinos-sand loafers-black"), ("Snow walk", "Cold and dry", -12, 4, "Scarf twice around.", "coat-camel sweater-oat cords-brown boots-brown scarf-clay"),
            ("Rain and errands", "Wet and windy", 6, 15, "The shell goes over everything.", "rain-shell flannel-check jeans-indigo boots-brown"), ("Dinner with friends", "Evening out", 8, 20, "", "sweater-clay oxford-blue trousers-gray loafers-black"),
            ("Warm afternoon", "Casual, warm", 20, 32, "Sleeves rolled twice.", "linen-white chinos-sand sneakers-white"), ("Saturday market", "Errands, dry", 9, 19, "Tote bag.", "overshirt-olive tee-cream jeans-indigo sneakers-white"), ("Workshop", "Making things", 10, 20, "", "jacket-chore tee-ink jeans-indigo boots-brown")]
-WORN = ((-1, 5), (-2, 0), (-3, 3), (-5, 6), (-6, 2), (-8, 0), (-9, 5), (-12, 3), (-15, 6))
+WORN = ((-1, 5), (-2, 0), (-3, 3), (-4, 1), (-5, 6), (-6, 2), (-8, 0), (-9, 5), (-12, 3), (-15, 6))
 WISHES = [("Marginalia", "Corduroy Shirt", "Dark green", T, "shirt", "base or mid", 2, 2, "M", 84), ("Longhand", "Wide Linen Trousers", "Off white", B, "trousers", "", 1, 3, "32", 92), ("Quayside", "Merino Turtleneck", "Charcoal", T, "sweater", "mid", 3, 3, "M", 95), ("Footnote", "Suede Chukkas", "Sand", S, "boots", "", 2, 3, "9", 165)]
 
 # ---- the trips. The first one is five weeks away, whenever this runs
@@ -72,6 +72,10 @@ def robe():
                 W.did(c, {"task": {"kind": "cut", "item": i, "photo": src}, "ok": True, "result": {"pic": name, "w": w, "h": h, "sure": True}})
         for name, occ, lo, hi, notes, p in OUTFITS: W.save_outfit(c, {"name": name, "occasion": occ, "min_temp_c": lo, "max_temp_c": hi, "notes": notes, "items": [{"item_id": i} for i in ids(p)]})
         for n, k in WORN: W.log_wear(c, {"date": near(n), "item_ids": ids(OUTFITS[k][5])})
+    with W.change() as c:   # the lookbook: days they liked, two of them with a (made-up) photo
+        for n in (-2, -3, -4, -6): W.verdict(c, {"date": near(n), "said": "good"})
+        for n, file, name, place, note in ((-3, "dinner", "Dinner with friends", "The corner table", "Two compliments for the sweater. The loafers are fine for the walk home."), (-4, "snow-walk", "First snow", "Along the lake", "Warm enough until the wind turned. Next time the scarf.")):
+            W.book_photo(c, (HERE / f"book/{file}.jpg").read_bytes(), near(n), ""); W.change_page(c, "d" + near(n), {"name": name, "place": place, "note": note})
     W.store_picks([[{"name": n, "item_ids": ids(p), "influence": style, "why": why, "wear": wear, "layers": layers, "colors": colors, "tip": tip} for n, p, style, why, wear, layers, colors, tip in PICKS]])
     return W
 

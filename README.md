@@ -13,7 +13,7 @@ Two apps for your own server. **Roam** plans trips around your time off. **Robe*
 
 <table align="center"><tr>
 <td align="center"><img src="docs/images/roam.gif" width="330" alt="Roam: from an idea to a trip to a packed bag"><br><b>Roam</b>: an idea, a trip, a packed bag</td>
-<td align="center"><img src="docs/images/robe.gif" width="330" alt="Robe: today's outfits, the closet, saved outfits"><br><b>Robe</b>: today's outfit, and the closet behind it</td>
+<td align="center"><img src="docs/images/robe.gif" width="330" alt="Robe: today's outfits, the closet, the lookbook"><br><b>Robe</b>: today's outfit, and the closet behind it</td>
 </tr></table>
 
 ## Meet Claude, who travels for bookshops
@@ -25,7 +25,7 @@ python3 roam-and-robe/demo/demo.py
 ```
 Then open http://127.0.0.1:8080 (Roam) and http://127.0.0.1:8081 (Robe). Tap whatever you like: when you stop it, everything is thrown away.
 
-| The trip | What to pack | Ideas | Saved outfits |
+| The trip | What to pack | Ideas | The lookbook |
 |---|---|---|---|
 | ![A trip to Montréal](docs/images/roam-trip.png) | ![The packing list, with clothes from the closet](docs/images/roam-packing.png) | ![Trip ideas with prices](docs/images/roam-ideas.png) | ![Outfits for different weather](docs/images/robe-outfits.png) |
 
@@ -40,7 +40,7 @@ Then open http://127.0.0.1:8080 (Roam) and http://127.0.0.1:8081 (Robe). Tap wha
 - **Closet**: add a piece from a photo; the type, color and warmth are filled in for you to check.
 - **Today**: outfits for the weather, the day and what's clean.
 - **Work days**: say where you work that day. The outfits follow the weather there, and you hear about the rain at home.
-- **Looks**: add a photo or a screenshot of an outfit you like, and see the nearest version from your own closet.
+- **Lookbook**: the outfits you wore and liked, with your own photos, by season and trip. Next to it: what to try next, and looks you like from anywhere, each with the nearest version from your closet. Your photos stay on your server.
 - **Wear log, laundry, wishlist** with prices, and which outfits a new piece would open up.
 - **Style**: guides from many places, and your own rules. They suggest; you decide.
 
