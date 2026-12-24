@@ -68,4 +68,7 @@ Open port 8080 (Roam) and 8081 (Robe), type the setup code and choose a password
 | `tests` | The part that runs on made-up data: `for f in tests/test_*.py; do python3 "$f"; done` (the pages need Node, the jobs numpy, scipy and Pillow) |
 
 ## Status
-Early: tested on one server and an Android phone. No license is chosen yet, so for now all rights are reserved. Fonts, icons and data by others: [THIRD-PARTY.md](THIRD-PARTY.md).
+Early: tested on one server and an Android phone.
+
+## License
+[GNU AGPL 3.0](LICENSE), © 2026 alainator. Use it, change it, share it. If you give a changed version to others, or let them use it over a network, share its source under the same license. Fonts, icons and data by others keep their own: [THIRD-PARTY.md](THIRD-PARTY.md).
