@@ -1,0 +1,11 @@
+{"type":"object","properties":{
+ "status":{"type":"string","enum":["ok","partial","none","blocked"]},
+ "brand":{"type":"string","description":"as the page writes it"},
+ "who":{"type":"string","enum":["men","women","unisex"]},
+ "type":{"type":"string","enum":["tops","jackets","pants","dresses","shoes","all"]},
+ "kind":{"type":"string","enum":["body","garment"],"description":"garment: the clothes themselves were measured"},
+ "unit":{"type":"string","enum":["in","cm"]},
+ "columns":{"type":"array","maxItems":24,"items":{"type":"string"},"description":"the headings as printed, without the one of the sizes: Chest (in) | Waist | EU"},
+ "rows":{"type":"array","maxItems":60,"items":{"type":"object","properties":{"size":{"type":"string","description":"M | 32 | US 8"}},
+   "required":["size"],"additionalProperties":{"type":"string","description":"named like its column, the cell as printed: 36-38"}}},
+ "url":{"type":"string"},"note":{"type":"string"}},"required":["status","columns","rows","url","note"]}

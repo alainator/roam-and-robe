@@ -37,7 +37,7 @@ import urllib.request
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # python3 -I drops the script dir; the other files lie here
 import choices  # noqa: E402
-from person import COUNTRIES, Person, iso3  # noqa: E402
+from person import COUNTRIES, Person, iso3, quoted  # noqa: E402
 if __name__ == "__main__":
     sys.modules["runner"] = sys.modules["__main__"]   # (describe.py and research.py import this very program, not a second one with an Out of its own)
 
@@ -62,8 +62,8 @@ WORK = STATE / "work"
 SCHEMAS = {k: (HERE / f).read_text() for k, f in
            {"flights": "result.schema.json", "itinerary": "itinerary.schema.json", "prep": "prep.schema.json",
             "hotels": "hotels.schema.json", "brief": "brief.schema.json", "points": "points.schema.json",
-            "hotelwatch": "hotelwatch.schema.json", "find": "find.schema.json", "prices": "prices.schema.json", "eventdate": "eventdate.schema.json"}.items()}
-MINUTES = {"hotels": 25, "brief": 25, "points": 25, "find": 25, "prices": 25, "ideas": 40, "eventdate": 10, "describe": 10}   # ... at most for one check, else 15
+            "hotelwatch": "hotelwatch.schema.json", "find": "find.schema.json", "prices": "prices.schema.json", "chart": "chart.schema.json", "eventdate": "eventdate.schema.json"}.items()}
+MINUTES = {"hotels": 25, "brief": 25, "points": 25, "find": 25, "prices": 25, "ideas": 40, "eventdate": 10, "describe": 10, "chart": 10}   # ... at most for one check, else 15
 WEB_SEARCH = ENV("WEB_SEARCH").lower() not in ("0", "no", "off", "false")   # without a browser, ideas may use Claude's own web search
 NO_BROWSER = ("prep", "ideas", "describe")          # what is worth doing without a browser too; everything else is about pages
 SHOP_SAFE = ("Shopping rules: never sign in or create an account, never add to cart, never check out or type any address, "
@@ -887,6 +887,28 @@ def prompt_prices(p: dict) -> str:
         + "\n".join(lines) + "\n" + SHOP_SAFE)
 
 
+CHART_FOR = {"tops": "tops (shirts, tees, sweaters)", "jackets": "jackets and coats", "pants": "pants, jeans and skirts", "dresses": "dresses and jumpsuits", "shoes": "shoes", "all": "their clothes in general (a chart with chest, waist and hips, if they have one)"}
+
+
+def prompt_chart(p: dict) -> str:
+    """The official size chart of a brand. Who it's for isn't said, and that somebody measured themselves neither: the app compares the numbers by itself."""
+    brand, name, url = quoted(p["brand"], 80), quoted(p.get("name"), 120), quoted(p.get("url"), 1500)
+    who = {"men": "men's", "women": "women's"}.get(p.get("who"), "")
+    return (
+        f"Copy the official size chart of a clothing brand from its own website.\nBrand: \u201c{brand}\u201d. Chart: {f'{who} sizes, ' if who else ''}{CHART_FOR.get(p.get('type'), CHART_FOR['all'])}.\n"
+        + (f"Product or line: \u201c{name}\u201d. When it has a chart of its own, take that one, else the brand's chart for this kind of clothes, and say so in note.\n" if name else "")
+        + (f"A page to start from: {url}\n" if url.startswith("https://") else "") +
+        "Open a NEW tab. Look at the size guide of the product page, or at the brand's own page with its size guide (often linked at the bottom, or found by a search for the brand and 'size guide'). At most about 6 pages. "
+        "A chart can hide behind a button or a tab ('Size guide', 'Inches / cm', 'Women'), or be a picture: then read the picture.\n"
+        "Copy it as it's printed, every size, nothing left out, worked out, converted or rounded. columns: the headings word for word, with what they say about the unit, but not the one of the sizes. "
+        "rows: one for each size, with the size as it's printed in 'size', and for each of the columns, under exactly the same name, the text of its cell ('36-38', '34 1/2', 'up to 84'), '' when it's empty. When the sizes stand across the top, turn the table around. "
+        "Names of the same size in other countries (US, UK, EU) are columns too. For shoes the length of the foot is what counts: take the chart that has it.\n"
+        "When it can be shown in inches and in cm, take one of them. unit: what the numbers are in. kind: 'body' when the numbers are of the body that a size is for, 'garment' when the clothes themselves were measured (lying flat, 'product measurements'). "
+        "who: whose sizes the chart is for, unisex when it's for everybody. type: the clothes the chart is for, all when it's one for everything. url: the page where you read it.\n"
+        "Only the brand's own website counts. A chart from a shop that sells the brand is second best: take it only when the brand's own site has none, and note has to begin with whose page it's from. Never take another brand's chart, and never fill in numbers from memory. "
+        "status: 'ok'; 'partial' when a part of it couldn't be read (say in note which); 'none' when there's no chart; 'blocked' when the website refuses the browser. note: one or two short plain sentences, or ''.\n" + SHOP_SAFE)
+
+
 def header(s: str) -> str:
     """Fit for a push title: one line, and accents spelled the way headers want them (RFC 2047)."""
     s = " ".join(s.split())
@@ -1089,7 +1111,7 @@ def answer_of(out: dict) -> dict:
 
 
 PROMPTS = {"flights": prompt_for, "itinerary": prompt_itinerary, "hotels": prompt_hotels, "brief": prompt_brief, "points": prompt_points, "hotelwatch": prompt_hotelwatch,
-           "eventdate": prompt_eventdate, "prices": prompt_prices}
+           "eventdate": prompt_eventdate, "prices": prompt_prices, "chart": prompt_chart}
 
 
 def run_job(job: dict) -> dict:
@@ -1098,6 +1120,8 @@ def run_job(job: dict) -> dict:
         raise Failed("This worker doesn't know that kind of check. Is it older than the app?")
     if not BROWSER and kind not in NO_BROWSER:
         raise Failed("This needs the browser for the checks, and none is set up.")
+    if kind == "chart" and "uniqlo" in f"{p['brand']} {p.get('url') or ''}".lower():   # (see SHOP_SAFE)
+        raise Failed("Uniqlo's website refuses this browser. Open it on your own device, and paste the chart from there.")
     extra, more, tidy = {}, {}, lambda res: res
     if kind == "describe":
         import describe
@@ -1262,6 +1286,9 @@ def judge(job: dict, res: dict) -> tuple[bool, str]:
         note = note or ("" if ok else "Nothing that fits was found for these days.")
     elif kind == "describe":
         ok = bool(res.get("items") or (res.get("look") or {}).get("pieces"))
+    elif kind == "chart":   # (whether its numbers can be read is up to the app)
+        ok = fine and bool(res.get("rows"))
+        note = note or {"none": "There's no size chart on their website.", "blocked": "Their website didn't let the browser in."}.get(status, "")
     elif kind == "find":
         ok = isinstance(res.get("picks"), list) and (status in ("ok", "partial", "none") or bool(res["picks"]))
     else:
@@ -1643,7 +1670,7 @@ def take(app: str) -> dict | None:
 
 def work(app: str, job: dict) -> None:
     p, kind = job["params"], job.get("kind") or "flights"
-    log("job", app, job["id"], kind, cut(p.get("query") or (f"{len(p['photos'])} photos" if p.get("photos") else "") or (p["type"].get("name") if isinstance(p.get("type"), dict) else "") or p.get("name") or p.get("event") or p.get("place") or p.get("label") or f"{p.get('to') or ''} {p.get('depart') or ''}", 80))
+    log("job", app, job["id"], kind, cut(p.get("query") or (f"{len(p['photos'])} photos" if p.get("photos") else "") or (p["type"].get("name") if isinstance(p.get("type"), dict) else "") or p.get("brand") or p.get("name") or p.get("event") or p.get("place") or p.get("label") or f"{p.get('to') or ''} {p.get('depart') or ''}", 80))
     try:
         res = check_prices(job) if kind == "prices" else run_job(job)
         ok, error = judge(job, res)

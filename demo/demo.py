@@ -32,6 +32,8 @@ OUTFITS = [("Library day", "Reading and writing", 6, 15, "The cardigan with the 
            ("Warm afternoon", "Casual, warm", 20, 32, "Sleeves rolled twice.", "linen-white chinos-sand sneakers-white"), ("Saturday market", "Errands, dry", 9, 19, "Tote bag.", "overshirt-olive tee-cream jeans-indigo sneakers-white"), ("Workshop", "Making things", 10, 20, "", "jacket-chore tee-ink jeans-indigo boots-brown")]
 WORN = ((-1, 5), (-2, 0), (-3, 3), (-4, 1), (-5, 6), (-6, 2), (-8, 0), (-9, 5), (-12, 3), (-15, 6))
 WISHES = [("Marginalia", "Corduroy Shirt", "Dark green", T, "shirt", "base or mid", 2, 2, "M", 84), ("Longhand", "Wide Linen Trousers", "Off white", B, "trousers", "", 1, 3, "32", 92), ("Quayside", "Merino Turtleneck", "Charcoal", T, "sweater", "mid", 3, 3, "M", 95), ("Footnote", "Suede Chukkas", "Sand", S, "boots", "", 2, 3, "9", 165)]
+BODY = {"height": "6'1", "chest": "39", "waist": "33", "low_waist": "34", "hips": "39 1/2", "sleeve": "35", "inseam": "33", "foot": "27.5 cm"}
+CHARTS = [("Marginalia", "tops", "Size\tChest (in)\tSleeve (in)\nS\t35-37\t33\nM\t38-40\t34 1/2\nL\t41-43\t35 1/2\nXL\t44-46\t36 1/2"), ("Longhand", "pants", "Size\tWaist (in)\tHips (in)\tInseam (in)\n30\t30-31\t36-37\t32\n32\t32-33\t38-39\t32\n34\t34-35\t40-41\t34\n36\t36-37\t42-43\t34")]
 
 # ---- the trips. The first one is five weeks away, whenever this runs
 fri = today + dt.timedelta(days=(4 - today.weekday()) % 7 + 35); go = lambda n, t="": (fri + dt.timedelta(days=n)).isoformat() + t
@@ -76,6 +78,10 @@ def robe():
         for n in (-2, -3, -4, -6): W.verdict(c, {"date": near(n), "said": "good"})
         for n, file, name, place, note in ((-3, "dinner", "Dinner with friends", "The corner table", "Two compliments for the sweater. The loafers are fine for the walk home."), (-4, "snow-walk", "First snow", "Along the lake", "Warm enough until the wind turned. Next time the scarf.")):
             W.book_photo(c, (HERE / f"book/{file}.jpg").read_bytes(), near(n), ""); W.change_page(c, "d" + near(n), {"name": name, "place": place, "note": note})
+    with W.change() as c:   # the wishlist in lists of its own, Claude's measurements and two size charts (all invented)
+        first = len(CLOSET) + 1; W.sort_wishes(c, {"lists": [{"id": 1, "name": "For Montréal"}, {"id": 2, "name": "Someday"}], "knew": [1, 2], "shelf": {str(first): 1, str(first + 1): 2, str(first + 2): 1, str(first + 3): 2}})
+        W.set_fit(c, {"unit": "in", "body": {k: {"value": v} for k, v in BODY.items()}})
+        for brand, kind, table in CHARTS: W.add_chart(c, W.a_chart({"brand": brand, "who": "men", "type": kind, "text": table}))
     W.store_picks([[{"name": n, "item_ids": ids(p), "influence": style, "why": why, "wear": wear, "layers": layers, "colors": colors, "tip": tip} for n, p, style, why, wear, layers, colors, tip in PICKS]])
     return W
 

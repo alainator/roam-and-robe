@@ -1,0 +1,50 @@
+/* A computer: the same in both pages, between DESK and /DESK, after what each page has of its own (so it wins). python3 tools/base.py puts it there. The phone sees nothing of it: whatever isn't inside a width is only "not there".
+   From 840 px sheets have an x and chips wrap; from 1200 px a side bar with names, the whole window, sheets of the size of what's in them. Steps: 1200, 1600, 1900, 2300 */
+.skip,.x_,.nav .again,.nav .subs,kbd{display:none}
+@media (min-width:840px){
+  .x_{display:grid;position:sticky;z-index:4;top:0;float:right;width:40px;height:40px;margin:-6px -8px 0 6px;background:var(--card)}.x_ .i{width:19px;height:19px}.sheet.full .x_{display:none}
+  .skip{display:block;position:fixed;z-index:30;left:14px;top:10px;min-height:44px;padding:0 18px;border:0;border-radius:22px;background:var(--ink);color:var(--bg);font-weight:600}.skip:not(:focus-visible){width:1px;height:1px;min-height:0;padding:0;overflow:hidden;clip-path:inset(50%)}
+}
+@media (min-width:840px) and (min-height:500px){.chips:not(#_){flex-wrap:wrap;margin-left:0;margin-right:0;padding-left:0;padding-right:0;overflow:visible;-webkit-mask:none;mask:none}}
+@media (min-width:1200px) and (min-height:500px){
+  :root{--side:200px;--pad:36px}
+  .page{max-width:none;margin:0 0 0 var(--side);padding:28px var(--pad) 48px}
+  /* the side bar */
+  .nav{width:var(--side);gap:4px;padding:24px 12px 14px;overflow-y:auto;scrollbar-width:none}.nav::before{content:attr(data-name);margin:0 12px 18px;font:400 26px/1.15 var(--serif);letter-spacing:-.01em;color:var(--ink);overflow-wrap:anywhere}
+  .nav :is(a,.again){display:flex;align-items:center;gap:12px;flex:none;width:100%;height:44px;padding:0 12px;border:0;border-radius:12px;background:none;color:var(--q);font-size:15px;line-height:1.2;text-align:left;text-decoration:none}
+  .nav a span,.nav a[aria-current] span{display:grid;width:21px;height:21px;margin:0;border-radius:0;background:none;color:inherit}.nav a[aria-current]{background:var(--soft);color:var(--ink);font-weight:600}.nav a[aria-current] span{color:var(--ac)}
+  .nav b{position:static;margin-left:auto;min-width:21px;height:21px;border-radius:11px;line-height:21px;text-align:center}
+  .nav .subs{display:grid;gap:2px;margin:0 0 6px}.nav .subs a{height:36px;padding:0 12px 0 45px;font-size:14px}.nav .subs a[aria-current]{background:none;color:var(--ink)}
+  .nav .again{font-size:14px;height:40px}.nav .again:first-of-type{margin-top:auto}.nav kbd{width:21px;margin:0;text-align:center}
+  kbd{display:inline-block;min-width:24px;padding:1px 7px;border:1px solid var(--line);border-radius:7px;background:none;color:inherit;font:600 12.5px/1.5 system-ui,"Noto Sans",sans-serif;text-align:center}.nav kbd{padding:0;line-height:19px;min-width:0}
+  .keys{margin-top:12px}.keys div{display:flex;align-items:center;gap:14px;padding:9px 0;border-top:1px solid var(--line);font-size:14.5px}.keys div:first-child{border-top:0}.keys dt{flex:0 0 116px;color:var(--ink)}.keys dd{margin:0}
+  .toast{left:calc(50% + var(--side)/2)}
+  .btns .btn{flex:0 1 auto}   /* (on a page no button grows: the main one is never smaller than the one beside it) */
+
+  /* a sheet is as large as what's in it: a menu at its button, one question, a form, something to choose from, a detail at the right edge */
+  .sheet{max-height:calc(100dvh - 64px);padding:22px 24px 24px;box-shadow:0 18px 60px rgba(20,15,5,.22)}.sheet.full{max-height:none;padding:0}.sheet::backdrop{background:rgba(20,15,5,.34)}
+  .sheet.k-small{width:440px}.sheet.k-form{width:640px}.sheet.k-large{width:min(1080px,100vw - 160px);height:min(820px,100dvh - 64px)}.k-large .x_{position:absolute;top:16px;right:16px;margin:0}.k-large .in>:is(h2,.eye,.lead):not(.sec){padding-right:44px}
+  .sheet.k-menu{width:340px;padding:14px 16px;border-radius:18px;box-shadow:0 10px 40px rgba(20,15,5,.2),0 0 0 1px var(--line)}.sheet.k-menu.at{margin:0}.sheet.k-menu::backdrop,.sheet.k-side::backdrop{background:transparent}.k-menu .x_{width:32px;height:32px;margin:-6px -6px 0 4px}.k-menu .x_ .i{width:17px;height:17px}.k-menu h2{font-size:19px;min-height:30px}.k-menu .row{padding:6px 0}.k-menu:not(.at){margin-top:18vh}
+  .sheet.k-side{width:440px;height:100dvh;max-height:none;margin:0 0 0 auto;border-radius:24px 0 0 24px;animation-name:side}.sheet.k-side.mid{height:fit-content;max-height:calc(100dvh - 32px);margin-top:16px;border-radius:24px}@keyframes side{from{opacity:0;transform:translateX(24px)}}
+  .sheet .foot,.sheet .in>.btns:last-child,.sheet .in>form>.btns:last-child{justify-content:flex-end}.sheet .btns .btn{min-width:110px}.sheet .btns .btn.main{flex:0 1 auto;min-width:160px;order:9}.sheet .btns .btn.text{min-width:0}
+  .btn.main{min-width:180px}.row .btn.main{min-width:0}
+}
+@media (min-width:1900px) and (min-height:500px){:root{--pad:48px}h1{font-size:44px}.sheet.k-side{width:480px}.page{padding-top:32px;padding-bottom:56px}}
+@media (min-width:2300px) and (min-height:500px){.sheet.k-side{width:520px}.sheet.k-large{width:1280px;height:min(1000px,100dvh - 80px)}}
+@media (min-width:2700px) and (min-height:500px){.page{max-width:2500px;margin-left:calc(var(--side) + max(0px,(100vw - var(--side) - 2500px)/2))}}
+/* what can be clicked says so. (min-width: some phones with a pen say they have a mouse) */
+@media (hover:hover) and (min-width:840px){
+  .nav a:not([aria-current]):hover,.nav .again:hover{background:color-mix(in srgb,var(--soft) 50%,transparent)}
+  :is(a,button,label).row:not([disabled]),.group>.fold>summary{transition:background .12s,box-shadow .12s}:is(a,button,label).row:not([disabled]):hover{background:color-mix(in srgb,var(--soft) 55%,transparent);box-shadow:0 0 0 0 transparent,-8px 0 0 color-mix(in srgb,var(--soft) 55%,transparent),8px 0 0 color-mix(in srgb,var(--soft) 55%,transparent)}
+  a:hover>.tile,button:hover>.tile,a:hover>.flat,button:hover>.flat,a:hover>.shot,[data-grid]>:hover>a>.tile,[data-grid]>:hover>a>.flat,[data-grid]>:hover>a>.shot{box-shadow:0 0 0 1.5px var(--q)}
+  .btn.main:hover{opacity:.86}summary:hover,.link:hover{color:var(--ac)}.sheet .chip:not([aria-pressed=true]):not([aria-current]):hover{background:var(--soft)}
+}
+/* what a tile can do, at the lower right of its picture: while the mouse is on it, or the keyboard */
+.quick{display:none}
+@media (min-width:1200px) and (min-height:500px){
+  .cell_{position:relative;min-width:0;container-type:inline-size}.quick{display:flex;gap:6px;position:absolute;z-index:1;right:8px;top:calc(100cqw*var(--tall_,1.25) - 44px);opacity:0;pointer-events:none;transition:opacity .12s}
+  .quick button{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:var(--card);color:var(--ink);box-shadow:0 2px 8px rgba(var(--shade),.24)}.quick button .i{width:18px;height:18px}
+  .cell_:focus-within>.quick{opacity:1;pointer-events:auto}
+  [data-grid] :is(a,button,label){scroll-margin:120px 0 24px}
+}
+@media (hover:hover) and (min-width:1200px) and (min-height:500px){.cell_:hover>.quick{opacity:1;pointer-events:auto}.quick button:hover{background:var(--ink);color:var(--bg)}}

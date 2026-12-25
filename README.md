@@ -37,12 +37,24 @@ Then open http://127.0.0.1:8080 (Roam) and http://127.0.0.1:8081 (Robe). Tap wha
 - **The trip itself**: bookings, reminders, weather, a packing list, tickets. Also without a connection.
 
 ## Robe: clothes
+| Wishlist | Measurements and size charts |
+|---|---|
+| <img src="docs/images/robe-wishlist.png" width="260" alt="A wishlist in two lists, with prices and sizes"> | <img src="docs/images/robe-sizes.png" width="260" alt="Which size fits, and the measurements behind it"> |
+
 - **Closet**: add a piece from a photo; the type, color and warmth are filled in for you to check.
 - **Today**: outfits for the weather, the day and what's clean.
 - **Work days**: say where you work that day. The outfits follow the weather there, and you hear about the rain at home.
 - **Lookbook**: the outfits you wore and liked, with your own photos, by season and trip. Next to it: what to try next, and looks you like from anywhere, each with the nearest version from your closet. Your photos stay on your server.
-- **Wear log, laundry, wishlist** with prices, and which outfits a new piece would open up.
+- **Wishlist**: lists of your own, sorted by dragging, with prices, and which outfits a new piece would open up.
+- **Your size**: type your measurements, or take them with a RENPHO Bluetooth tape (in Chrome or Edge). Add a shop's size chart, and Robe says which size to buy and why. The clothes you own count for more than the chart. Your measurements stay in Robe: Claude never gets them.
+- **Wear log and laundry**.
 - **Style**: guides from many places, and your own rules. They suggest; you decide.
+
+## On a computer
+The same two apps use the whole window: a side bar with names, details beside the lists, and keys for everything (press `?`).
+
+![Robe on a computer: the closet with its filters](docs/images/robe-desk.png)
+![Roam on a computer: a trip at a glance](docs/images/roam-desk.png)
 
 ## Install
 You need Docker with Compose.
@@ -70,7 +82,7 @@ Open port 8080 (Roam) and 8081 (Robe), type the setup code and choose a password
 | `tests` | The part that runs on made-up data: `for f in tests/test_*.py; do python3 "$f"; done` (the pages need Node, the jobs numpy, scipy and Pillow) |
 
 ## Status
-Early: tested on one server and an Android phone.
+Early: tested on one server, an Android phone and Chrome on a computer.
 
 ## License
 [GNU AGPL 3.0](LICENSE), © 2026 alainator. Use it, change it, share it. If you give a changed version to others, or let them use it over a network, share its source under the same license. Fonts, icons and data by others keep their own: [THIRD-PARTY.md](THIRD-PARTY.md).

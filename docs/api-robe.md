@@ -103,3 +103,55 @@ The worker
 - `GET /api/runner/profile`: {home, currency, temp, clock, about, languages, rules, runs, work, sizes, shops, packs_on, avoid_near_face, tonal, fitted_wide, features, app_name}. `sizes` is `size_profile` without empty lines; from the setup: sizing "women" | "men" | "both", size_system, top_regular, dress, pants_waist, pants_length, shoe_us | shoe_eu | shoe_uk | shoe_cm.
 - `POST /api/runner/hello` {claude, browser, push, cutout, comfy, deals, orders, version}. `runner_away` after 15 minutes without a word (30 for a worker that never said hello).
 - Job `describe`: params {photos [{draft, src}] (at most 8), categories, subcategories {category: [types]}, colors, at}. It's handed out first of all, 2.5 seconds after its last photo. The answer {status, items [...]}: each fact is checked by itself, an odd one is left out; a photo without an item is "error".
+
+# Measurements and size charts. How a chart is read and what it says: robe/app/fit.py
+
+For the page only
+- Everything under `/api/fit` is for the app's own page: a caller with `X-Runner-Key` gets 403, also for changes. With `LOGIN=proxy` and a `runner.key` there, so does whoever didn't come through the proxy (no `X-Forwarded-For`), for reading too.
+- The numbers of a body are in no other answer, no job, no push and no line of the log. The sentences in `says` and `advice` have them too, so they stay here as well. When something breaks under `/api/fit`, the log has the kind of error and the place in the code, not its text.
+
+Reads
+- `GET /api/fit`: {unit "in"|"cm", body {key: {cm, text, at, how, old}}, measures [{key, name, hint, kind "length"|"girth"}], charts [...], advice {item id: which} for wishes and ordered pieces, habit "" | a sentence, finding [{job, brand, type, who, name, waits: true when nothing has been done for ten minutes}], failed [the same with error]}.
+  `body` has only what was measured. `old`: a girth from more than a year ago. `unit` until they choose: inches in the US, Liberia and Myanmar, without a home by `temp`.
+  A chart: {id, brand, who, type, name, kind "body"|"garment", unit (the shop's), rows [{size, also, chest [from, to] in cm, null for an open end, ...}], url, how "found"|"pasted", note, at, removed, created, says, table}. `says`: {size, also, sure "yes"|"between"|"off"|"", lines, why}, null while nothing at all was measured;
+  size "" when a measurement is missing, and the line says which. `table`: the chart as text with tabs, for the edit box.
+  Shoes with columns for men and for women keep both (`us_men`, `us_women`, also for uk and eu); `rows` here has only the one of whoever the chart is for, else of the sizes they buy, as `us` and as the size's name. When nobody said, both are there and a size is called "M 7.5 / W 9".
+  Pants in several lengths have `inseam_short`, `inseam_petite`, `inseam_long`, `inseam_tall` beside `inseam` (the regular one), with `g_` in front when the clothes were measured.
+  `which`: {size, also, from "rule"|"pieces"|"chart"|"", lines, chart (id or null), sure}. `failed` leaves out what was asked for again, and what they have a chart for by now.
+- `POST /api/fit/read` {text, unit, type, who}: {unit, kind, type, rows, measures, problems, says}; saves nothing. No rows: `problems[0]` says what to do. With several tables in the text, `type` and `who` say which one is meant; `problems` names the others.
+- `POST /api/fit/which` {pieces [{brand, name, category, fit, sizes}]}, at most 12: [which].
+
+Writes (answer with the whole state unless said otherwise; X-Once and X-Undoes work)
+- `PUT /api/fit` {unit, body {key: null | {value "40 1/2", unit, at, how "tape"|"scan"|"said"}}}: all or nothing. Without `unit` a number is in theirs, without `at` it's from today.
+- `POST /api/fit/charts` {brand, who, type, name, text | rows, kind, unit, url}: {id}. The one there was for the same brand, who, type and name becomes `removed`. `unit` and `kind` only when they said so: they win over what the text says.
+- `PUT /api/fit/charts/<id>`: only what's sent changes; another `type` reads the table again. {removed: true|false}: off the list and back; back it takes the place of one for the same clothes.
+- `POST /api/fit/find` {brand, who, type, name, url}: only with `features.charts` (claude and browser). Refused while the same one waits or runs, or when three do. Without `who`: whose sizes they buy, without `type`: all.
+
+The worker
+- Job `chart`: params {brand, who, type, name, url} and nothing else. The answer {status, brand, who, type, kind, unit, columns [headings], rows [{size, <heading>: "36-38"}], url, note} has the values as printed; the server reads them like a pasted table. It becomes a chart (`how` "found"), or the job
+  is an error with the reason and the old chart stays. So it is when they pasted or corrected that chart themselves after asking, or when what was found is for other clothes than they asked for and they added a chart for those themselves. `jobs[]` in the state has of it only params {brand, who, type, name} and result {status, note}, the note at most 400 letters.
+
+# The wishlist is theirs to sort (`wish`)
+
+Reads (`GET /api/state`)
+- `wish_lists` [{id, name}]: their lists, in their order. There's always one; everybody begins with 1 "Soon" and 2 "Someday". `wish_last`: the list the next wish goes on when nobody says which: where the wish they added last stands (none yet: the first list).
+- `items[].shelf`: the list a wish is on, always one of `wish_lists`. `items[].priority`: its place, 1, 2, 3 ... through all lists. What was a wish and isn't one now (ordered, bought) keeps its `shelf`, and a number between those of the others (2.0001):
+  sorted by `priority` it stands where it stood as soon as its `status` is "wishlist" again. `shelf` null: it never was on a list.
+- `wishes_off` [{id, status "wishlist" | "ordered", name, brand, color_name, image, at (UTC), shelf, priority}]: the last 50 they removed, the newest first; all of the last removal when those were more. A removed one isn't in `items` any more; `shelf` and `priority` say where it comes back to. Its photo is still served.
+
+Writes (answer with the whole state; X-Once and X-Undoes work as everywhere)
+- `PUT /api/wishes` {lists, knew, shelf, order}: one, two or all of them, done in this sequence, all of it or nothing.
+  - `order` [ids]: wishes in their new order, through all lists or only those of one. Who isn't named (added on another device meanwhile) stays where it is: the named ones of a list share out the places they had. So one id alone changes nothing: "To the top" sends its whole list.
+  - `shelf` {id: list}: goes to the end of that list; when `order` names it too, right behind the one before it there. null, or a list that's gone: the last list. One that's on that list already stays where it is.
+  - `lists` [{id, name}]: all of them, in their order: 1 to 12, each name only once (big or small letters are the same), at most 40 characters. One without an id is new and gets the highest number plus one; if there's one with that name already which isn't named otherwise, it's that one, so sent twice it's still one.
+    An id that isn't there is a list that comes back (Undo), or a number the page made up, so that wishes can go on it before it was sent. A list that's missing is removed and its wishes go to the one before it, behind what's there; those of the first one go to the one after it, before what's there.
+    `knew` [ids]: the lists the sender knew when it made this change. One that's missing in `lists` and in `knew` was made on another device meanwhile: it stays, with its wishes, where it stood. (Is its name now one of those in `lists`, it's
+    the same list: its wishes go there.) Without `knew` every missing one is removed. The page always sends it.
+    Undo of a removed list: `lists`, `shelf` of its wishes and `order` as they were, in one request.
+- `POST /api/wishes/remove` {ids}: wishes, and orders that don't come. `PUT /api/wishes/back` {ids}: there again under the same id, with all their facts and pictures, in their place, whatever was moved meanwhile (a removed list: on the one that got its wishes).
+- Ids that are no wishes any more (bought or removed on another device), or not yet (below 0), are left alone in all of these: that's no error. Nothing that's theirs can be removed this way. A price check that's running goes on; what it says about a removed one is ignored.
+- `POST /api/items` {status: "wishlist"} and `POST /api/finds/<job>/<n>/add`: also `shelf` ("" or none: `wish_last`). A new wish goes to the end; a `priority` that comes with it doesn't count.
+- `PUT /api/items/<id>` with `status` "owned" or "ordered" for a wish that was removed on another device: it's back, and bought. Anything else about a removed one is a 404 that says where it is.
+- `PUT /api/items/<id>`: `shelf` moves a wish to the end of that list. `priority` (the forms don't send it any more) moves it to that place, 1, 2, 3 ... through all lists, but never out of its own list. `status` "wishlist" again, for "Not coming" or Undo of "Bought it": back to its place; something that never was a wish: to the end of `wish_last`.
+
+The worker: price checks and searches get the wishes in this order, what they want first comes first. A search is told about all wishes, also those whose price isn't watched.

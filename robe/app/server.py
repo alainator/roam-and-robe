@@ -11,7 +11,7 @@ GET  /api/packing-context       compact owned-clothes list + fit/style rules, fo
 PUT  /api/settings              {home, currency, temp, clock, week_start, about, languages, rules, runs, work, avoid_near_face, ...}: only what's sent changes; see STANDARD
 POST /api/drafts                a photo (raw): a new piece that isn't in the closet yet; Claude says what it is when the worker can (job "describe")
 POST /api/drafts/save           {items: [{id, category, color_name, ...}]}: into the closet; .../unsave {ids}: back; .../describe {ids}: ask Claude (again); PUT /api/drafts/<id> {removed}
-POST /api/items                 add a piece (status owned/wishlist/ordered)
+POST /api/items                 add a piece (status owned/wishlist/ordered; shelf: the list a wish goes on)
 PUT  /api/items/<id>            only the fields that changed (status 'retired'/'returned' instead of deleting)
 PUT  /api/items/laundry         {ids, laundry}: many at once
 POST /api/items/<id>/image      its photo; .../image/undo: the one before
@@ -33,10 +33,18 @@ PUT  /api/book/<page>           {name, date, place, note, item_ids}, {photo: fal
 PUT  /api/looks/<id>            {trick, url, warmth, dressy, pieces: [{type, color}]}, {removed}, {describe}: change it, off the list (or back), ask Claude (again)
 PUT  /api/sites                 {name, lat, lon, date}: a place they work at, and the day they're there; {id, name}: another name; {id, removed}: off the list
 PUT  /api/profile               {key: value, ...}
+GET  /api/fit                   their measurements, the shops' size charts, and which size to buy (fit.py). Everything under /api/fit is for the page alone: who brings the worker's key gets 403,
+                                and their numbers are in no other answer, no job and no line of the log
+PUT  /api/fit                   {unit: in|cm, body: {chest: {value, unit, at, how} | null}}: all of it or nothing
+POST /api/fit/read              {text, unit, type}: what a pasted size chart says; nothing is saved. /api/fit/which {pieces: [...]}: the size for up to 12 things that aren't in the closet
+POST /api/fit/charts            {brand, who, type, name, text | rows, kind, unit, url} -> {id}; the one for the same clothes steps back. PUT /api/fit/charts/<id> the same fields, or {removed}
+POST /api/fit/find              {brand, who, type, name, url}: Claude looks for the chart on the brand's website (job "chart"; it hears nothing else)
 POST /api/find                  {query, max_price, notes} -> shopping job for the travel runner's shared Chrome
 POST /api/prices                queue a wishlist price/stock check now (also queued weekly, Monday after 9 AM; Uniqlo pieces whose color or
                                 size wasn't there the last time: every day)
-POST /api/finds/<job>/<n>/add   put pick n of a finished find job on the wishlist (fetches its photo)
+POST /api/finds/<job>/<n>/add   put pick n of a finished find job on the wishlist (fetches its photo); {shelf: the list}, or none
+PUT  /api/wishes                {order: [ids], shelf: {id: list}, lists: [{id, name}], knew: [ids of lists]}: the wishlist as they want it, each part optional, see sort_wishes()
+POST /api/wishes/remove         {ids}: wishes and orders they don't want any more; PUT /api/wishes/back {ids}: there again, each in its place
 POST /api/jobs/<id>/retry       after an error; DELETE /api/jobs/<id> while it waits, or to clear an error
 Every change may carry X-Once: <a key of its own>. The phone keeps changes it couldn't send and sends them again when no answer came: the same key a second time changes nothing.
 X-Waited: 1: it waited on the phone, where it counts as done, so the same piece as one of two minutes ago isn't taken for a double tap.
@@ -52,7 +60,7 @@ POST /api/runner/next|done/<id>|back/<id>|reset   the travel runner takes and re
 GET  /api/runner/todo, POST /api/runner/file|did   the helper cuts, draws and makes the clean pictures
 POST /api/runner/away           the trip they're on (hourly, from the travel app), or {} at home
 GET  /healthz
-Nothing of theirs is deleted on purpose: pieces get another status, outfits and ideas are hidden, photos move aside. The database is copied to
+Nothing of theirs is deleted on purpose: pieces get another status, removed wishes wait in a table of their own, outfits and ideas are hidden, photos move aside. The database is copied to
 /data/backups once a day (14 kept); photos are mirrored to /data/backups/images on the same pass (never pruned). To put a copy back: stop the
 container, delete robe.db-wal and robe.db-shm, copy backups/robe-<day>.db over robe.db, start the container.
 """
@@ -72,6 +80,7 @@ import secrets
 import shutil
 import socket
 import sqlite3
+import sys
 import threading
 import time
 import traceback
@@ -86,6 +95,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 from zoneinfo import ZoneInfo
 
 import day as D
+import fit as F
 import gate
 import looks as K
 import uniqlo as U
@@ -124,13 +134,14 @@ CATEGORIES = ("top", "bottom", "dress", "outer", "shoes", "accessory", "keepsake
 TEXT = ["brand", "name", "retailer", "product_id", "color_code", "color_name", "url", "category", "subcategory",
         "layer_role", "fit", "size", "fabric", "season", "care_notes", "purchase_date", "currency", "store",
         "order_ref", "condition", "notes", "laundry", "wish_status"]
-NUM = {"weight_gsm": (0, 2000), "warmth": (1, 5), "formality": (1, 5), "price": (0, 100000), "priority": (0, 99),
-       "target_price": (0, 100000), "wears": (0, 60), "work": (0, 2)}
+MOST_MONEY = 1_000_000_000   # (a coat costs 300 dollars, or 7,500,000 dong)
+NUM = {"weight_gsm": (0, 2000), "warmth": (1, 5), "formality": (1, 5), "price": (0, MOST_MONEY), "priority": (0, 9999),
+       "target_price": (0, MOST_MONEY), "wears": (0, 60), "work": (0, 2)}
 LABELS = {"weight_gsm": "Weight", "warmth": "Warmth", "formality": "Formality", "price": "Price", "priority": "Priority", "target_price": "The price to tell you at", "wears": "Wears until the wash", "work": "Work days", "nick": "The name on the tile",
           "subcategory": "The type", "layer_role": "The layer", "min_temp_c": "The lowest temperature", "max_temp_c": "The highest temperature", "max_price": "The most to pay", "care_notes": "Care notes", "url": "The link"}
 FACTS = {"type": "subcategory", "warmth": "warmth", "layer": "layer_role", "formality": "formality", "size": "size", "fits": "fits"}   # what the picks go by (and the size and how it fits, asked for once)
 
-JOBS = """(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL CHECK(kind IN ('find','prices','describe')),
+JOBS = """(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL CHECK(kind IN ('find','prices','describe','chart')),
   params TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','running','done','error')),
   result TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT (datetime('now')),
   started TEXT, finished TEXT, tries INTEGER NOT NULL DEFAULT 0)"""   # (tries: how often it was interrupted)
@@ -178,11 +189,17 @@ CREATE TABLE IF NOT EXISTS book (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT
   items TEXT NOT NULL DEFAULT '', photo TEXT NOT NULL DEFAULT '', removed TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS sites (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS work_at (date TEXT PRIMARY KEY, site INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS wishes_off (id INTEGER PRIMARY KEY, data TEXT NOT NULL, shelf INTEGER, priority REAL, at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS day_plans (date TEXT PRIMARY KEY, name TEXT NOT NULL, dress TEXT NOT NULL DEFAULT 'nice');
 CREATE TABLE IF NOT EXISTS daily_picks (date TEXT NOT NULL, slot INTEGER NOT NULL, data TEXT NOT NULL,
   created TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (date, slot));
 CREATE TABLE IF NOT EXISTS forecast (id INTEGER PRIMARY KEY CHECK(id = 1), at REAL NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS once (key TEXT PRIMARY KEY, at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS body (key TEXT PRIMARY KEY, cm REAL NOT NULL, at TEXT NOT NULL, how TEXT NOT NULL DEFAULT 'tape');
+CREATE TABLE IF NOT EXISTS size_charts (id INTEGER PRIMARY KEY AUTOINCREMENT, brand TEXT NOT NULL, who TEXT NOT NULL CHECK(who IN ('men','women','unisex')),
+  type TEXT NOT NULL CHECK(type IN ('tops','jackets','pants','dresses','shoes','all')), name TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'body' CHECK(kind IN ('body','garment')),
+  unit TEXT NOT NULL CHECK(unit IN ('in','cm')), rows TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', how TEXT NOT NULL DEFAULT 'pasted' CHECK(how IN ('found','pasted')), note TEXT NOT NULL DEFAULT '',
+  at TEXT NOT NULL, removed INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE INDEX IF NOT EXISTS wear_date ON wear_log (date); CREATE INDEX IF NOT EXISTS outfit_pieces ON outfit_items (outfit_id);
 """
 
@@ -231,11 +248,16 @@ def copies() -> list:
     return sorted((Path(DB_PATH).parent / "backups").glob("robe-*.db"), reverse=True)
 
 
+def how_many(c) -> int:
+    """The pieces a database holds, with the wishes they removed: one where everything was taken off the wishlist isn't an empty one."""
+    return sum(c.execute(f"SELECT COUNT(*) FROM {r[0]}").fetchone()[0] for r in c.execute("SELECT name FROM sqlite_master WHERE name IN ('items', 'wishes_off')").fetchall())
+
+
 def held(copy: Path) -> int:
     """How many pieces a copy of the database holds (0: it can't be read)."""
     try:
         with sqlite3.connect(copy.resolve().as_uri() + "?immutable=1", uri=True, factory=Conn) as c:
-            return c.execute("SELECT COUNT(*) FROM items").fetchone()[0]
+            return how_many(c)
     except sqlite3.Error:
         return 0
 
@@ -245,7 +267,7 @@ def restore() -> None:
     app runs, the next question makes a new one with nothing in it.)"""
     if os.path.exists(DB_PATH) and os.path.getsize(DB_PATH):
         with db() as c:
-            if c.execute("SELECT 1 FROM sqlite_master WHERE name='items'").fetchone() and c.execute("SELECT 1 FROM items LIMIT 1").fetchone():
+            if how_many(c):
                 return
     for f in copies():
         n = held(f)
@@ -258,7 +280,7 @@ def restore() -> None:
 
 
 def pref(c, key: str):
-    """Something kept apart (or None): settings, see STANDARD; worker, what it can do; feel_since, the moment they started over (only answers given after it count); away, the trip they're on; away_all, all clothes instead of the packed ones."""
+    """Something kept apart (or None): settings, see STANDARD; worker, what it can do; feel_since, the moment they started over (only answers given after it count); unit, in or cm for lengths; away, the trip they're on; away_all, all clothes instead of the packed ones; wish_lists, the lists of their wishes."""
     r = c.execute("SELECT value FROM prefs WHERE key=?", (key,)).fetchone()
     return json.loads(r[0]) if r else None
 
@@ -402,8 +424,7 @@ def features(c) -> dict:
     """What's set up. The page shows only what's on; none of it is needed for the closet, the outfits, the log and the weather."""
     can = pref(c, "worker") or {}
     out = {k: bool(can.get(k)) for k in CAN} | {"worker": bool(can), "login": not gate.by_proxy(), "weather": bool(SET["home"]), "work": SET["work"]["on"], "uniqlo": "uniqlo" in SET["shops"], "looks": bool(looks()["looks"])}
-    return out | {"describe": out["claude"], "find": out["claude"] and out["browser"], "prices": out["browser"],   # (without the browser the worker does neither)
-                 
+    return out | {"describe": out["claude"], "find": out["claude"] and out["browser"], "prices": out["browser"], "charts": out["claude"] and out["browser"],   # (without the browser the worker does none of them)
                   "orders": out["orders"] or bool(c.execute("SELECT 1 FROM review LIMIT 1").fetchone()), "ideas": out["claude"] or bool(c.execute("SELECT 1 FROM outfits WHERE was_idea LIMIT 1").fetchone())}
 
 
@@ -473,6 +494,10 @@ def init() -> None:
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {spec}")
             return True
         add("items", "watch", "INTEGER NOT NULL DEFAULT 1")      # wishlist price watch on/off
+        c.execute("BEGIN")   # (the lists are filled only once, so both or neither)
+        if add("items", "shelf", "INTEGER"):                     # the list a wish is on, see wish_lists(); NULL, or one that's gone: the last one
+            c.execute("UPDATE items SET shelf=CASE WHEN priority <= 3 THEN 1 ELSE 2 END WHERE status IN ('wishlist', 'ordered')")   # (`priority` keeps their order in it)
+        c.execute("COMMIT")
         add("items", "guessed", "TEXT NOT NULL DEFAULT ''")      # facts the app filled in (or a size nobody gave) and they haven't looked at yet: "type,warmth"
         add("outfits", "idea", "INTEGER NOT NULL DEFAULT 0")     # 0 kept, 1 new idea to review, 2 skipped
         add("outfits", "look", "TEXT NOT NULL DEFAULT ''")       # the stylists' look it follows
@@ -499,8 +524,8 @@ def init() -> None:
 
 
 def more_kinds(c) -> None:
-    """A database from before knows only two kinds of jobs, and SQLite can't change that in place: the table is written anew, with everything in it."""
-    if "'describe'" in c.execute("SELECT sql FROM sqlite_master WHERE name='jobs'").fetchone()[0]:
+    """A database from before knows fewer kinds of jobs, and SQLite can't change that in place: the table is written anew, with everything in it."""
+    if "'chart'" in c.execute("SELECT sql FROM sqlite_master WHERE name='jobs'").fetchone()[0]:
         return
     cols = ", ".join(r[1] for r in c.execute("PRAGMA table_info(jobs)"))
     c.execute("BEGIN IMMEDIATE")
@@ -535,7 +560,7 @@ def num(v, lo, hi, what="That"):
     except (TypeError, ValueError):
         raise ValueError(f"{what}: type a number.") from None
     if not lo <= x <= hi:
-        raise ValueError(f"{what}: a number from {lo:g} to {hi:g}.")
+        raise ValueError(f"{what}: a number from {lo:g} to {hi:,}.")
     return x
 
 
@@ -575,6 +600,8 @@ def clean_item(b: dict, partial: bool = False) -> dict:
         v["wears"] = int(v["wears"])
     if "work" in v:
         v["work"] = int(v["work"] or 0)
+    if b.get("shelf") not in (None, ""):   # (nothing chosen is no list)
+        v["shelf"] = some_id(b["shelf"])
     if "nick" in b:
         v["nick"] = " ".join(text(b["nick"], 40, LABELS["nick"]).split())
     if "fits" in b:
@@ -667,7 +694,10 @@ def to_check(i: dict) -> list:
 
 
 def new_piece(c, v: dict) -> int:
-    return insert_item(c, v | (fill_in(c, v, typed=[k for k in ("keep_out",) if k in v], arrived=True) if v["status"] == "owned" else {}))
+    iid = insert_item(c, v | (fill_in(c, v, typed=[k for k in ("keep_out",) if k in v], arrived=True) if v["status"] == "owned" else {}))
+    if v["status"] == "wishlist":
+        to_the_end(c, iid, v.get("shelf"))
+    return iid
 
 
 def add_item(c, b: dict, waited: bool = False) -> None:
@@ -684,6 +714,10 @@ def change_item(c, iid: int, b: dict) -> None:
     v = clean_item(b, partial=True)
     if not v:
         raise ValueError("Nothing to change.")
+    if c.execute("SELECT 1 FROM wishes_off WHERE id=?", (iid,)).fetchone():   # (removed on another device meanwhile. Bought counts more: they have it)
+        if v.get("status") not in ("owned", "ordered"):
+            raise Gone("You removed it on another device. It's on your wishlist, under Removed.")
+        wishes_back(c, {"ids": [iid]})
     was = c.execute("SELECT * FROM items WHERE id=?", (iid,)).fetchone()
     if not was:
         raise Gone("That piece isn't there any more.")
@@ -702,7 +736,17 @@ def change_item(c, iid: int, b: dict) -> None:
         v["guessed"] = ",".join(f for f in was["guessed"].split(",") if f and FACTS[f] not in v)
     if was["laundry"] == "dirty" and now["laundry"] == "clean":
         came_back(c, [iid])
+    moves, stood = "wishlist" in (was["status"], now["status"]) and bool(v.keys() & {"status", "shelf", "priority"}), None
+    if moves:   # (everyone's place as it is now: this one takes its own along, and finds it when it comes back)
+        line_up(c, the_line(c))
+        stood, place = c.execute("SELECT shelf, priority FROM items WHERE id=?", (iid,)).fetchone()
+        if v.get("priority") is not None:
+            v["priority"] += .5 if v["priority"] > (place or 0) else -.5   # (the place they say: whoever has it moves over)
     c.execute(f"UPDATE items SET {', '.join(k + '=?' for k in v)}, updated_at=datetime('now') WHERE id=?", [*v.values(), iid])
+    if moves and now["status"] == "wishlist" and (stood is None or v.get("shelf", stood) != stood):   # (it never stood on a list, or goes to another one)
+        to_the_end(c, iid, v.get("shelf"))
+    elif moves:
+        line_up(c, the_line(c))
 
 
 def came_back(c, ids, sure: bool = False) -> None:
@@ -851,6 +895,188 @@ def take_out(c, iid: int) -> None:
         raise ValueError(f"It's part of \u201c{o['name']}\u201d, so it stays in your closet. You can set it to retired there.")
     for q in ("DELETE FROM tags WHERE item_id=?", "DELETE FROM item_images WHERE item_id=?", "DELETE FROM items WHERE id=?"):
         c.execute(q, (iid,))
+
+
+# ---------------- the wishlist: lists of their own, and in each the order they want. Whatever stood on it once keeps its place in line, so what was removed, ordered or bought by
+# mistake comes back to where it was, whatever was moved meanwhile. What they removed isn't in `items` any more but in `wishes_off`: nothing else has to know about it
+FIRST_LISTS = [{"id": 1, "name": "Soon"}, {"id": 2, "name": "Someday"}]   # what everybody begins with
+MOST_LISTS, OFF_SHOWN = 12, 50   # lists at most; and how many of the removed ones can be brought back from the page, or all that went at once the last time (every one stays in the table)
+
+
+def some_id(x) -> int:
+    """A number as the page sends it. Below 0 it's one the page made up for something that isn't saved yet, so nothing here has it."""
+    if isinstance(x, bool) or not re.fullmatch(r"-?\d{1,15}", str(x)):
+        raise ValueError("That can't be saved like this.")
+    return int(x)
+
+
+def wish_lists(c) -> list:
+    """Their lists, in their order: [{id, name}]."""
+    return pref(c, "wish_lists") or FIRST_LISTS
+
+
+def the_line(c) -> list:
+    """Everything that has a place on the wishlist, list after list, as they want it: [{id, shelf: its list, here: 1, or 0 for what was removed, ordered or bought}].
+    A wish without a list, or with one that's gone, is on the last one."""
+    lists = [x["id"] for x in wish_lists(c)]
+    rows = [dict(r) for r in c.execute("""SELECT id, shelf, priority, status='wishlist' AS here FROM items WHERE status='wishlist' OR shelf IS NOT NULL
+        UNION ALL SELECT id, shelf, priority, 0 FROM wishes_off WHERE shelf IS NOT NULL""")]
+    for r in rows:
+        r["shelf"] = r["shelf"] if r["shelf"] in lists else lists[-1]
+    return sorted(rows, key=lambda r: (lists.index(r["shelf"]), r["priority"] is None, r["priority"] or 0, r["id"]))
+
+
+def places(line: list) -> dict:
+    """{id: {"shelf", "priority"}}: 1, 2, 3 ... through all lists. What isn't there now gets a number in between (2.0001)."""
+    out, n = {}, 0
+    for r in line:
+        n = int(n) + 1 if r["here"] else round(n + .0001, 4)
+        out[r["id"]] = {"shelf": r["shelf"], "priority": n}
+    return out
+
+
+def line_up(c, line: list) -> None:
+    """This is how they stand from now on."""
+    to = [(p["shelf"], p["priority"], i) for i, p in places(line).items()]
+    for t in ("items", "wishes_off"):
+        c.executemany(f"UPDATE {t} SET shelf=?, priority=? WHERE id=?", to)
+
+
+def used_last(line: list, lists: list) -> int:
+    """The list the next wish goes on: the one with the wish they added last; the first one while there's none."""
+    return max(line, key=lambda r: r["id"])["shelf"] if line else lists[0]
+
+
+def to_the_end(c, iid: int, to: int | None = None) -> None:
+    """A wish goes to the end of a list: the one they say, else the one they used last."""
+    lists, line = [x["id"] for x in wish_lists(c)], the_line(c)
+    me = next(r for r in line if r["id"] == iid)
+    line.remove(me)
+    me["shelf"] = used_last(line, lists) if to is None else to if to in lists else lists[-1]
+    line_up(c, sorted([*line, me], key=lambda r: lists.index(r["shelf"])))   # (in each list the others stay in their order)
+
+
+def set_lists(c, v, knew: list | None = None) -> dict:
+    """All of their lists as they're to be: [{id, name}] in order; one without an id is new. Returns {a list of before: where its wishes are now}: what stood on one that's
+    missing goes to the list before it, or after it when it was the first. knew: the ids of the lists the sender knew. One that isn't among them was made on another device
+    meanwhile, so it isn't missing: it stays, behind the one it stood behind. (With a name they give to one of theirs now it's the same list: its wishes go there.)"""
+    if not isinstance(v, list) or not all(isinstance(x, dict) for x in v):
+        raise ValueError("That can't be saved like this.")
+    if not v:
+        raise ValueError("One list has to stay.")
+    if len(v) > MOST_LISTS:
+        raise ValueError(f"{MOST_LISTS} lists are the most. Remove one first.")
+    was, names = wish_lists(c), [" ".join(text(x.get("name"), 40, "The name").split()) for x in v]
+    if not all(names):
+        raise ValueError("Give the list a name.")
+    if len({x.lower() for x in names}) < len(names):
+        raise ValueError("Two lists can't have the same name.")
+    ids = [some_id(x["id"]) if x.get("id") else 0 for x in v]
+    for n, name in enumerate(names):
+        if not ids[n]:   # (sent a second time, or added on two devices: it's the one that's there)
+            same = next((x["id"] for x in was if x["name"].lower() == name.lower() and x["id"] not in ids), None)
+            ids[n] = same or max(0, *ids, *(x["id"] for x in was)) + 1
+    if len(set(ids)) < len(ids):
+        raise ValueError("That can't be saved like this.")
+    stay, to, at = [x["id"] for x in was if x["id"] in ids] or ids[-1:], {}, None
+    now, called = [{"id": i, "name": name} for i, name in zip(ids, names)], {name.lower(): i for i, name in zip(ids, names)}
+    for n, x in enumerate(was):
+        if x["id"] in ids:
+            at = x["id"]
+        elif knew is not None and x["id"] not in knew:
+            if x["name"].lower() not in called:
+                now.insert(next((k + 1 for y in was[:n][::-1] for k, z in enumerate(now) if z["id"] == y["id"]), 0), x)
+            to[x["id"]] = called.get(x["name"].lower(), x["id"])
+            continue
+        to[x["id"]] = at or stay[0]
+    if len(now) > MOST_LISTS:
+        raise ValueError(f"{MOST_LISTS} lists are the most. Remove one first.")
+    set_pref(c, "wish_lists", now)
+    return to
+
+
+def reordered(rows: list, came: list, order: list) -> list:
+    """One list, those in `order` in their new order. The others stay where they are: the named ones take the places the named ones had. came: what's new on this list has no place
+    yet, so it goes right behind the one before it in `order`; to the end when it isn't in there."""
+    at, fresh = {i: n for n, i in enumerate(order)}, {r["id"] for r in came}
+    groups, first = [], []   # those with a place, each with what goes right behind it; and what goes before all of them
+    for r in sorted((r for r in rows + came if r["here"] and r["id"] in at), key=lambda r: at[r["id"]]):
+        if r["id"] in fresh:
+            (groups[-1] if groups else first).append(r)
+        else:
+            groups.append([r])
+    if groups:
+        groups[0], first = first + groups[0], []
+    take = iter(groups)
+    return [x for r in rows for x in (next(take) if r["here"] and r["id"] in at else [r])] + first + [r for r in came if r["id"] not in at]
+
+
+def wish_ids(v) -> list:
+    """Ids as they were sent, each once. One that's no wish any more (bought or removed on another device) is left alone later: that's no mistake."""
+    if not isinstance(v, list) or len(v) > 5000:
+        raise ValueError("That can't be saved like this.")
+    return list(dict.fromkeys(map(some_id, v)))
+
+
+def sort_wishes(c, b: dict) -> None:
+    """The wishlist as they want it: {lists, knew: see set_lists(), shelf: {id: the list it goes on}, order: [ids]}, whatever of it is sent, and done in this order. A wish that changes its
+    list goes to the end of the new one, or where `order` has it. What isn't in `order` (added on another device meanwhile) keeps its place."""
+    if not b.keys() & {"lists", "shelf", "order"}:
+        raise ValueError("Nothing to change.")
+    goes, order = b.get("shelf") or {}, wish_ids(b.get("order") or [])
+    if not isinstance(goes, dict):
+        raise ValueError("That can't be saved like this.")
+    goes, line = {some_id(i): None if to is None else some_id(to) for i, to in goes.items()}, the_line(c)
+    if "lists" in b:
+        now = set_lists(c, b["lists"], None if b.get("knew") is None else wish_ids(b["knew"]))
+        for r in line:
+            r["shelf"] = now[r["shelf"]]
+    lists = [x["id"] for x in wish_lists(c)]
+    on = {x: [] for x in lists}
+    came = {}
+    for r in line:
+        to = goes.get(r["id"], r["shelf"]) if r["here"] else r["shelf"]
+        to = to if to in on else lists[-1]
+        (on[to] if to == r["shelf"] else came.setdefault(to, [])).append(r | {"shelf": to})
+    line_up(c, [r for x in lists for r in reordered(on[x], came.get(x, []), order)])
+
+
+def remove_wishes(c, b: dict) -> None:
+    """{ids}: wishes they don't want any more, or orders that don't come. All of a piece goes to `wishes_off`, with the rows of its pictures; the files stay. What's theirs by
+    now, or removed already, is left alone."""
+    ids, at = wish_ids(b["ids"]), c.execute("SELECT datetime('now')").fetchone()[0]
+    line_up(c, the_line(c))   # (so that each has its place to take along)
+    for i in ids:
+        r = c.execute("SELECT * FROM items WHERE id=? AND status IN ('wishlist', 'ordered')", (i,)).fetchone()
+        if r:
+            all_ = {"item": dict(r), "pictures": [dict(p) for p in c.execute("SELECT * FROM item_images WHERE item_id=? ORDER BY id", (i,))]}
+            c.execute("INSERT OR REPLACE INTO wishes_off (id, data, shelf, priority, at) VALUES (?, ?, ?, ?, ?)", (i, json.dumps(all_), r["shelf"], r["priority"], at))
+            c.execute("DELETE FROM item_images WHERE item_id=?", (i,))
+            c.execute("DELETE FROM items WHERE id=?", (i,))
+    line_up(c, the_line(c))
+
+
+def wishes_back(c, b: dict) -> None:
+    """{ids}: removed ones are there again as they were, under the same number and in their place. One that's back already is left alone."""
+    for i in wish_ids(b["ids"]):
+        r = c.execute("SELECT * FROM wishes_off WHERE id=?", (i,)).fetchone()
+        if r:
+            all_ = json.loads(r["data"])
+            insert_item(c, all_["item"] | {"shelf": r["shelf"], "priority": r["priority"]})
+            for p in all_["pictures"]:
+                c.execute(f"INSERT INTO item_images ({', '.join(p)}) VALUES ({', '.join('?' * len(p))})", list(p.values()))
+            c.execute("DELETE FROM wishes_off WHERE id=?", (i,))
+    line_up(c, the_line(c))
+
+
+def removed_wishes(c, at: dict) -> list:
+    """The last ones they removed, for "Bring back"; what went together stays together. at: places(), which says where each one belongs."""
+    out, last = [], c.execute("SELECT COUNT(*) FROM wishes_off WHERE at=(SELECT MAX(at) FROM wishes_off)").fetchone()[0]
+    for r in c.execute("SELECT * FROM wishes_off ORDER BY at DESC, priority, id LIMIT ?", (max(last, OFF_SHOWN),)):
+        all_ = json.loads(r["data"])
+        photo = next((p["path"] for p in all_["pictures"] if p["kind"] == "main"), None)
+        out.append({k: all_["item"][k] for k in ("id", "status", "name", "brand", "color_name")} | {"image": f"/img/{photo}" if photo else None, "at": r["at"]} | at.get(r["id"], {"shelf": None, "priority": None}))
+    return out
 
 
 # ---------------- new clothes from photos. Each photo is a draft: not in the closet, not in the picks, until they save it. Claude says what's on it when the worker
@@ -1198,7 +1424,7 @@ def did(c, b: dict) -> None:
     main, rows = picture_rows(c)
     src = f"draw:{x.get('as')}:{x.get('hex')}" if kind == "draw" else str(x.get("photo") or "")
     mine = pic and IMG_NAME.fullmatch(pic) and pic.startswith(f"{iid}-") and (IMG_DIR / pic).is_file()
-    used = mine and c.execute("SELECT 1 FROM item_images WHERE path=?", (pic,)).fetchone()
+    used = mine and c.execute("SELECT 1 FROM item_images WHERE path=? UNION ALL SELECT 1 FROM wishes_off WHERE id=? AND instr(data, ?)", (pic, iid, json.dumps(pic))).fetchone()   # (a removed wish takes its pictures along)
     if not i or kind not in ("cut", "draw", "make") or not src or source(dict(i), main.get(iid, "")) != src or pic and not mine or used:
         if mine and not used:
             (IMG_DIR / pic).unlink()   # (made for a photo that isn't there any more)
@@ -1568,9 +1794,11 @@ def state(before: str = "9999") -> dict:
                 c.execute("SELECT item_id, COUNT(*), MAX(date) FROM wear_log WHERE date < ? GROUP BY item_id", (before,))}
         since = {r[0]: r[1] for r in c.execute("SELECT w.item_id, COUNT(DISTINCT w.date) FROM wear_log w JOIN items i ON i.id=w.item_id WHERE w.id > i.wash_mark AND w.date >= i.washed GROUP BY w.item_id")}
         imgs, clean = picture_rows(c)
-        items = []
+        lists, line = wish_lists(c), the_line(c)
+        stands, items = places(line), []
         for r in c.execute("SELECT * FROM items ORDER BY status, category, name, color_name"):
             d = dict(r)
+            d |= stands.get(d["id"], {"shelf": None})   # (a wish: its list, and in `priority` its place)
             d["image"] = f"/img/{imgs[d['id']]}" if d["id"] in imgs else None
             d["stock"] = json.loads(d.pop("stock_json") or "{}")
             d["wear"] = wear.get(d["id"], {"count": 0, "last": None})
@@ -1588,7 +1816,7 @@ def state(before: str = "9999") -> dict:
         days, of = {}, {}  # date -> pieces worn that day (any way it was logged); outfit -> its pieces
         for dte, iid in c.execute("SELECT date, item_id FROM wear_log"):
             days.setdefault(dte, set()).add(iid)
-        for r in c.execute("SELECT outfit_id, item_id, slot FROM outfit_items ORDER BY rowid"):
+        for r in c.execute("SELECT outfit_id, item_id, slot FROM outfit_items WHERE item_id NOT IN (SELECT id FROM wishes_off) ORDER BY rowid"):   # (something they had once, wished for again and removed)
             of.setdefault(r[0], []).append({"item_id": r[1], "slot": r[2]})
         for r in c.execute("SELECT * FROM outfits WHERE idea != 2 AND NOT removed ORDER BY id"):
             d = dict(r)
@@ -1603,20 +1831,23 @@ def state(before: str = "9999") -> dict:
             removed.append({"id": r["id"], "name": r["name"], "idea": r["idea"] == 2})
         prof = {r[0]: r[1] for r in c.execute("SELECT key, value FROM size_profile")}
         recent = [dict(r) for r in c.execute("SELECT date, outfit_id, GROUP_CONCAT(item_id) AS item_ids FROM wear_log "
-                                               "WHERE date >= date('now', '-90 days') AND date < ? GROUP BY date, outfit_id ORDER BY date DESC", (before,))]
+                                               "WHERE date >= date('now', '-90 days') AND date < ? AND item_id NOT IN (SELECT id FROM wishes_off) GROUP BY date, outfit_id ORDER BY date DESC", (before,))]
         todo = [dict(r) for r in c.execute("SELECT * FROM review WHERE status='pending' ORDER BY order_date DESC, id")]
         decided = c.execute("SELECT status, COUNT(*) FROM review WHERE status!='pending' GROUP BY status").fetchall()
         not_mine = [dict(r) for r in c.execute("SELECT id, name, color_name, order_date FROM review WHERE status='rejected' ORDER BY decided_at DESC, id DESC LIMIT 30")]
         jobs = []
         for r in c.execute("SELECT id, kind, params, status, result, error, created, started, finished FROM jobs ORDER BY id DESC LIMIT 12"):
             d = dict(r)
-            d["params"] = {k: v for k, v in json.loads(d["params"] or "{}").items() if k in ("query", "max_price", "notes")}
+            d["params"] = {k: v for k, v in json.loads(d["params"] or "{}").items() if k in (("brand", "who", "type", "name") if d["kind"] == "chart" else ("query", "max_price", "notes"))}
             d["result"] = json.loads(d["result"]) if d["result"] else None
+            if d["kind"] == "chart" and d["result"]:   # (what was found is a chart by now: GET /api/fit)
+                said = d["result"]
+                d["result"] = {"status": said["status"] if said.get("status") in ("ok", "partial", "none", "blocked") else "", "note": said["note"][:400] if isinstance(said.get("note"), str) else ""}
             jobs.append(d)
         work = {r[0] for r in c.execute("SELECT date FROM work_days")}
         can = features(c)
         hist = {}  # every logged day, newest first (History tab, and editing any past day)
-        for dte, iid, occ, rating, wx in c.execute("SELECT date, item_id, occasion, rating, weather_json FROM wear_log WHERE date < ? ORDER BY date DESC, id", (before,)):
+        for dte, iid, occ, rating, wx in c.execute("SELECT date, item_id, occasion, rating, weather_json FROM wear_log WHERE date < ? AND item_id NOT IN (SELECT id FROM wishes_off) ORDER BY date DESC, id", (before,)):
             h = hist.setdefault(dte, {"date": dte, "item_ids": [], "onsite": dte in work, "said": "", "low_f": None, "high_f": None})
             if iid not in h["item_ids"]:
                 h["item_ids"].append(iid)
@@ -1634,6 +1865,7 @@ def state(before: str = "9999") -> dict:
         own, pages = own_looks(c), the_book(c, hist, {i["id"] for i in items})
         plans = [dict(r) for r in c.execute("SELECT * FROM day_plans WHERE date >= ? ORDER BY date", (here["day"],))]
         more = {"settings": json.loads(json.dumps(SET)), "features": can, "partner": gate.partner(), "drafts": drafts(c), "colors": list(COLORS), "packs": packs(), "flat": K.FLAT, "no_pairs": [list(r) for r in c.execute("SELECT a, b FROM not_together ORDER BY at, a, b")], "feel": feel(c), "sizes_learned": K.sizes(items, dt.date.today().isoformat()), "away": trip_now(c, here)}
+        more |= {"wish_lists": lists, "wish_last": used_last(line, [x["id"] for x in lists]), "wishes_off": removed_wishes(c, stands)}
     try:
         buying(items, jobs)
     except Exception:   # (advice about a wish isn't worth an app that doesn't open)
@@ -4035,9 +4267,9 @@ def packing_context() -> dict:
 
 
 def wish_for_check(c) -> list:
-    """The wishes whose price is watched. One without a size gets theirs for its cut (pants: the runner goes by what they wrote down, 30 as well as S)."""
-    out, profile, own = [], dict(c.execute("SELECT key, value FROM size_profile").fetchall()), None
-    for r in c.execute("SELECT * FROM items WHERE status='wishlist' AND watch=1 ORDER BY priority").fetchall():
+    """The wishes whose price is watched, what they want first comes first. One without a size gets theirs for its cut (pants: the runner goes by what they wrote down, 30 as well as S)."""
+    out, profile, own, at = [], dict(c.execute("SELECT key, value FROM size_profile").fetchall()), None, places(the_line(c))
+    for r in sorted(c.execute("SELECT * FROM items WHERE status='wishlist' AND watch=1").fetchall(), key=lambda r: at[r["id"]]["priority"]):
         size = r["size"]
         if not size and r["category"] in ("top", "outer", "shoes"):
             own = own if own is not None else K.sizes([dict(i) for i in c.execute("SELECT * FROM items WHERE status='owned'")], dt.date.today().isoformat())
@@ -4069,7 +4301,7 @@ def queue_prices(c, waiting: bool = False) -> None:
 def queue_find(c, b: dict, ctx: dict) -> None:
     """ctx: packing_context(), what they own and like."""
     dead_jobs(c)
-    q, most, notes = text(b.get("query"), 300, "What you're looking for"), num(b.get("max_price"), 0, 100000, LABELS["max_price"]), text(b.get("notes"), 500, "Notes")
+    q, most, notes = text(b.get("query"), 300, "What you're looking for"), num(b.get("max_price"), 0, MOST_MONEY, LABELS["max_price"]), text(b.get("notes"), 500, "Notes")
     if len(q) < 3:
         raise ValueError("Say what you're looking for.")
     same = lambda x: (" ".join(x["query"].lower().split()), x["max_price"], x["notes"].lower())
@@ -4078,8 +4310,283 @@ def queue_find(c, b: dict, ctx: dict) -> None:
         raise ValueError("That search is already waiting or running.")
     if len(wait) >= 3:
         raise ValueError("Three searches are already waiting. Try again when one is done.")
+    wished = {r["id"]: f"{r['brand']} {r['name']} {r['color_name']}".strip() for r in c.execute("SELECT id, brand, name, color_name FROM items WHERE status='wishlist'")}
     c.execute("INSERT INTO jobs (kind, params) VALUES ('find', ?)", (json.dumps({"query": q, "max_price": most, "notes": notes, "owned": ctx["owned"], "rules": ctx["rules"], "sizes": ctx["sizes"], "learned": ctx["learned"],
-        "wishlist": [f"{x['brand']} {x['name']} {x['color_name']}".strip() for x in wish_for_check(c)]}),))
+        "wishlist": [wished[r["id"]] for r in the_line(c) if r["here"]]}),))
+
+
+# ---------------- their measurements and the size charts of shops. fit.py reads and compares; here they're kept. What it says has their numbers in it, so it's only for GET /api/fit and its neighbors
+CHART_WHO, CHART_TYPES = ("men", "women", "unisex"), ("tops", "jackets", "pants", "dresses", "shoes", "all")
+CHART_KEYS = {"chest", "waist", "hips", "thigh", "neck", "shoulders", "arm", "sleeve", "inseam", "height", "foot"} | {f"g_{k}" for k in ("chest", "waist", "hips", "thigh", "shoulders", "sleeve", "arm", "length", "inseam", "rise", "hem")}   # lengths, in cm
+LEG_KEYS = {f"{g}inseam_{w}" for g in ("", "g_") for w in ("petite", "short", "long", "tall")}   # one size in several lengths
+CHART_KEYS |= LEG_KEYS
+SHOE_KEYS = F.SIZES_OF   # ... and sizes: us, uk, eu, and us_men, us_women where a chart has both
+
+
+def one_line(v, most: int, what: str = "That") -> str:
+    return " ".join(text(v, most, what).split())
+
+
+def a_unit(v) -> str:
+    if v not in ("in", "cm"):
+        raise ValueError("Lengths are in inches (in) or centimeters (cm).")
+    return v
+
+
+def fit_unit(c) -> str:
+    """What they measure in: what they chose, else what's usual where they live."""
+    iso = (SET["home"] or {}).get("country_iso")
+    return pref(c, "unit") or ("in" if (iso in ("US", "LR", "MM") if iso else SET["temp"] == "F") else "cm")
+
+
+def set_fit(c, b: dict) -> None:
+    """PUT /api/fit. One measurement that can't be right, and nothing of it is saved (see change())."""
+    today, body = there(c)["day"], b.get("body") if "body" in b else {}
+    if not isinstance(body, dict):
+        raise ValueError("That can't be saved like this.")
+    if not body and "unit" not in b:
+        raise ValueError("Nothing to change.")
+    unit = a_unit(b["unit"]) if "unit" in b else fit_unit(c)
+    if "unit" in b:
+        set_pref(c, "unit", unit)
+    names = {m["key"]: m["name"] for m in F.MEASURES}
+    for k, v in body.items():
+        if k not in names:
+            raise ValueError(f"There's no measurement \u201c{k[:40]}\u201d.")
+        if v is None:
+            c.execute("DELETE FROM body WHERE key=?", (k,))
+            continue
+        if not isinstance(v, dict):
+            raise ValueError(f"{names[k]} can't be saved like this.")
+        cm, at, how = F.length(text(v.get("value"), 60, names[k]), a_unit(v["unit"]) if v.get("unit") else unit, k), any_day(v.get("at") or today), v.get("how") or "tape"
+        if at > today:
+            raise ValueError(f"{names[k]}: that day hasn't come yet.")
+        if how not in ("tape", "scan", "said"):
+            raise ValueError("How it was measured is one of: tape, scan, said.")
+        c.execute("INSERT INTO body (key, cm, at, how) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET cm=excluded.cm, at=excluded.at, how=excluded.how", (k, cm, at, how))
+
+
+def given_rows(v) -> list:
+    """The rows of a chart that were sent as rows, not as text: every one checked."""
+    out, odd = [], ValueError("The rows of the chart can't be read. Paste it as text.")
+    for r in v if isinstance(v, list) and 0 < len(v) <= 80 else [None]:
+        if not isinstance(r, dict) or not (size := one_line(r.get("size"), 40, "A size")):
+            raise odd
+        new = {"size": size} | ({"also": a} if (a := one_line(r.get("also"), 60, "A size")) else {})
+        for k, x in r.items():
+            if k in ("size", "also") or x is None:
+                continue
+            k = "waist" if k == "low_waist" else k   # (a chart has one waist; for pants it's where they sit)
+            if k not in CHART_KEYS and k not in SHOE_KEYS or not isinstance(x, list) or len(x) != 2 or not all(n is None or type(n) in (int, float) and 0 < n <= 300 for n in x) or None not in x and x[0] > x[1] or k in SHOE_KEYS and None in x:
+                raise odd
+            if x != [None, None]:
+                new[k] = [n and round(n, 2) for n in x]
+        out.append(new)
+    if not any(k in CHART_KEYS for r in out for k in r):
+        raise ValueError("There's no measure in that chart.")
+    return out
+
+
+def read_as(t: str, unit: str, type_: str, kind: str = "", who: str = "") -> dict:
+    """F.read_chart(), and when somebody said whether the body or the clothes were measured, that counts."""
+    r = F.read_chart(t, unit, type_, who)
+    if kind and r["rows"] and r["kind"] != kind and type_ != "shoes":
+        again = F.read_chart(f"{'Garment' if kind == 'garment' else 'Body'} measurements\n" + re.sub(r"(?im)^\s*(?:body|garment) measurements\s*$", "", t), unit, type_, who)
+        r = again if again["rows"] and again["kind"] == kind else r
+    return r
+
+
+def chart_for(b: dict, was: dict | None = None) -> dict:
+    """Which clothes a chart is for, and its link: {brand, who, type, name, url}; when it changes one (was), only what's sent."""
+    v, asks = {}, lambda k: k in b or not was
+    if asks("brand"):
+        v["brand"] = one_line(b.get("brand"), 80, "The brand")
+        if not F.brand_key(v["brand"]):
+            raise ValueError("Say which brand it is.")
+    for k, what, say in (("who", CHART_WHO, "Whose sizes are they? One of: men, women, unisex."), ("type", CHART_TYPES, "What is it for? One of: " + ", ".join(CHART_TYPES) + ".")):
+        if asks(k):
+            if b.get(k) not in what:
+                raise ValueError(say)
+            v[k] = b[k]
+    if asks("name"):
+        v["name"] = one_line(b.get("name"), 120, "The product")
+    if asks("url"):
+        v["url"] = text(b.get("url"), 1500, "The link")
+        if v["url"] and not re.fullmatch(r"https://\S+", v["url"]):
+            raise ValueError("A link starts with https://")
+    return v
+
+
+def a_chart(b: dict, was: dict | None = None) -> dict:
+    """The columns of size_charts for what was sent; was: the chart it changes, which keeps what isn't sent. (Reading a long text takes a moment: not while the database is locked.)"""
+    v = chart_for(b, was)
+    unit, kind, type_ = a_unit(b["unit"]) if b.get("unit") else "", b.get("kind") or "", v.get("type") or (was or {}).get("type", "")
+    if kind not in ("", "body", "garment"):
+        raise ValueError("What was measured is one of: body, garment.")
+    if b.get("rows") is not None:
+        rows = given_rows(b["rows"])
+        if type_ == "shoes" and not any("foot" in r for r in rows):
+            raise ValueError(F.NO_FOOT)
+        return v | {"rows": json.dumps(rows), "kind": kind or ("garment" if any(k.startswith("g_") for r in rows for k in r) else "body"), "unit": unit or (was or {}).get("unit") or "cm"}
+    t = text(b.get("text"), 200_000, "The chart")
+    if not t and was and "text" not in b:
+        if unit or kind:
+            raise ValueError("Send the chart itself along with that.")
+        if type_ == was["type"]:
+            if not v:
+                raise ValueError("Nothing to change.")
+            return v
+        t, kind = F.as_text(was), was["kind"]   # (for other clothes it can mean something else)
+    r = read_as(t, unit, type_, kind, v.get("who") or (was or {}).get("who", ""))
+    if not r["rows"]:
+        raise ValueError(r["problems"][0])
+    return v | {"rows": json.dumps(r["rows"]), "kind": r["kind"], "unit": r["unit"] if r["unit"] in ("in", "cm") else "cm"}
+
+
+def size_charts(c) -> list:
+    return [dict(r) | {"rows": json.loads(r["rows"])} for r in c.execute("SELECT * FROM size_charts WHERE NOT removed ORDER BY brand COLLATE NOCASE, type, name, id")]
+
+
+def chart_key(x: dict) -> tuple:
+    """What a chart is for. There's one for each."""
+    return F.brand_key(x["brand"]), x["who"], x["type"], " ".join((x.get("name") or "").lower().split())
+
+
+def step_back(c, cid: int) -> None:
+    """The others for the same clothes are off the list now; {removed: false} brings one back, in the place of this one."""
+    x = dict(c.execute("SELECT * FROM size_charts WHERE id=?", (cid,)).fetchone())
+    c.executemany("UPDATE size_charts SET removed=1 WHERE id=?", [(r["id"],) for r in c.execute("SELECT id, brand, who, type, name FROM size_charts WHERE NOT removed AND id != ?", (cid,)).fetchall() if chart_key(dict(r)) == chart_key(x)])
+
+
+def add_chart(c, v: dict, how: str = "pasted") -> int:
+    v = v | {"how": how, "at": there(c)["day"]}
+    cid = c.execute(f"INSERT INTO size_charts ({', '.join(v)}) VALUES ({', '.join('?' * len(v))})", list(v.values())).lastrowid
+    step_back(c, cid)
+    return cid
+
+
+def same_chart(v: dict) -> int | None:
+    """The number of the chart that's there for these clothes."""
+    with db() as c:
+        return next((x["id"] for x in size_charts(c) if chart_key(x) == chart_key(v)), None)
+
+
+def the_chart(c, cid: int) -> dict:
+    r = c.execute("SELECT * FROM size_charts WHERE id=?", (cid,)).fetchone()
+    if not r:
+        raise Gone(NOT_HERE)
+    return dict(r)
+
+
+def change_chart(c, cid: int, v: dict, by_hand: bool) -> None:
+    """v: from a_chart(), or {"removed": 0 | 1}. by_hand: its numbers were typed or pasted now."""
+    the_chart(c, cid)
+    v = v | ({"how": "pasted", "at": there(c)["day"], "note": ""} if by_hand else {})
+    c.execute(f"UPDATE size_charts SET {', '.join([*(k + '=?' for k in v), *['created=CURRENT_TIMESTAMP'] * by_hand])} WHERE id=?", [*v.values(), cid])   # (created: when its numbers came, so that a search that began before doesn't take its place)
+    if not the_chart(c, cid)["removed"]:
+        step_back(c, cid)
+
+
+def queue_chart(c, b: dict) -> None:
+    """Claude looks for a brand's chart on its website. These five things are all it hears: nothing about their body, nor that there is something."""
+    dead_jobs(c)
+    if not features(c)["charts"]:
+        raise ValueError("Looking for a chart needs Claude and the browser for the checks, and they aren't set up. You can paste the chart instead.")
+    sizing = c.execute("SELECT value FROM size_profile WHERE key='sizing'").fetchone()
+    p = chart_for({"who": sizing[0] if sizing and sizing[0] in ("men", "women") else "unisex", "type": "all"} | {k: b[k] for k in ("brand", "who", "type", "name", "url") if b.get(k)})
+    wait = [json.loads(r[0]) for r in c.execute("SELECT params FROM jobs WHERE kind='chart' AND status IN ('queued','running')")]
+    if chart_key(p) in map(chart_key, wait):
+        raise ValueError("That chart is being looked for already.")
+    if len(wait) >= 3:
+        raise ValueError("Three charts are already being looked for. Try again when one is done.")
+    c.execute("INSERT INTO jobs (kind, params) VALUES ('chart', ?)", (json.dumps(p),))
+
+
+def found_chart(c, p: dict, res: dict, asked: str = "") -> str:
+    """The answer of a job "chart" becomes a chart: "", or why it can't. p: what was asked for, asked: when. It comes from a web page, so nothing in it is taken for granted; the numbers are read like a pasted table's."""
+    word = lambda x, most=60: " ".join(str(x).split())[:most] if type(x) in (str, int, float) else ""
+    list_, status, note = lambda x: x if isinstance(x, list) else [], res.get("status"), word(res.get("note"), 400)
+    lines = [{word(k, 80).lower(): (word(k, 80), word(x)) for k, x in r.items()} for r in list_(res.get("rows"))[:80] if isinstance(r, dict)]
+    lines = [r for r in lines if r.get("size", ("", ""))[1]]
+    if status not in ("ok", "partial") or not lines:
+        return {"none": note or "There's no size chart on their website.", "blocked": note or "Their website didn't let the browser in."}.get(status if isinstance(status, str) else "", note or "No usable answer came back.")
+    who, type_ = (res.get(k) if res.get(k) in all_ else p[k] for k, all_ in (("who", CHART_WHO), ("type", CHART_TYPES)))
+    if p["who"] != "unisex" and who not in (p["who"], "unisex"):
+        return f"Only their chart for {who} was found, not the one for {p['who']}."
+    if type_ != p["type"] and "all" not in (type_, p["type"]) and {type_, p["type"]} != {"tops", "jackets"}:
+        return f"Only their chart for {type_} was found, not the one for {p['type']}."
+    type_ = "shoes" if p["type"] == "shoes" else type_
+    cols = [x for x in dict.fromkeys([*(word(x, 80).lower() for x in list_(res.get("columns"))), *(k for r in lines for k in r)]) if x and x != "size" and any(r.get(x, ("", ""))[1] for r in lines)][:30]   # (in the order of the page; one with nothing in it only confuses)
+    # what they typed or pasted themselves gives way only when they asked for just that chart after it
+    mine = next((x for x in size_charts(c) if x["how"] == "pasted" and chart_key(x) == chart_key(p | {"who": who, "type": type_})), None)
+    if mine and ((who, type_) != (p["who"], p["type"]) or mine["created"] > asked):
+        return "You added this chart yourself meanwhile, so yours stays." if (who, type_) == (p["who"], p["type"]) else f"Their website has one chart {'for all their clothes' if type_ == 'all' else f'for {type_}'}{'' if who == p['who'] else ' for everybody' if who == 'unisex' else f' for {who}'}, and you added that one yourself, so yours stays."
+    called = {k: name for r in lines for k, (name, _) in r.items()}
+    table = [["Size", *(called.get(x, x) for x in cols)], *([r["size"][1], *(r.get(x, ("", ""))[1] for x in cols)] for r in lines)]
+    r = read_as("\n".join("\t".join(x) for x in table), res["unit"] if res.get("unit") in ("in", "cm") else "", type_, res["kind"] if res.get("kind") in ("body", "garment") else "", who)
+    if not r["rows"]:
+        return f"What was found can't be read as a size chart. {r['problems'][0]}"
+    url, brand = word(res.get("url"), 1500), word(res.get("brand"), 80)
+    a, b = F.brand_key(brand), F.brand_key(p["brand"])
+    note = " ".join(x for x in (f"Their page says {brand}." if a and a not in b and b not in a else "", note, *r["problems"]) if x)[:600]
+    add_chart(c, {"brand": p["brand"], "who": who, "type": type_, "name": p["name"], "kind": r["kind"], "unit": r["unit"] if r["unit"] in ("in", "cm") else "cm", "rows": json.dumps(r["rows"]), "url": url if re.fullmatch(r"https://\S+", url) else p["url"], "note": note}, "found")
+    return ""
+
+
+def for_fit(c) -> dict:
+    """What fit.py needs to know about them."""
+    today = there(c)["day"]
+    items = [dict(r) for r in c.execute("SELECT * FROM items WHERE status IN ('owned','wishlist','ordered')")]
+    return {"today": today, "unit": fit_unit(c), "body": {r["key"]: {"cm": r["cm"], "at": r["at"], "how": r["how"]} for r in c.execute("SELECT * FROM body")}, "charts": size_charts(c),
+            "profile": dict(c.execute("SELECT key, value FROM size_profile").fetchall()), "items": items, "learned": K.sizes(items, today)}
+
+
+def the_fit() -> dict:
+    """GET /api/fit."""
+    with db() as c:
+        x = for_fit(c)
+        jobs = [dict(r) | json.loads(r["params"]) for r in c.execute("SELECT id, status, params, error, finished, created FROM jobs WHERE kind='chart' ORDER BY id DESC LIMIT 60")]
+        stands = not c.execute("SELECT 1 FROM jobs WHERE status='running' OR finished > datetime('now', '-10 minutes')").fetchone()   # nothing was done lately: the worker is away, or it has done all its checks for today
+    unit, body, today, charts = (x[k] for k in ("unit", "body", "today", "charts"))
+    sizing = x["profile"].get("sizing", "")
+    seen = {ch["id"]: F.for_who(ch, sizing) for ch in charts}   # (shoes with columns for men and for women: with the number that's theirs)
+    about = lambda j: {"job": j["id"]} | {k: j[k] for k in ("brand", "type", "who", "name")}
+    known = lambda j: any(chart_key(o) == chart_key(j) for o in jobs if o["id"] > j["id"]) or any(chart_key(o)[:3] == chart_key(j)[:3] and o["created"] >= (j["finished"] or "") for o in charts)   # (asked again, or pasted since)
+    return {"unit": unit, "body": {k: v | {"text": F.say(v["cm"], unit, k), "old": F.old(k, v["at"], today)} for k, v in body.items()}, "measures": F.measures(x["profile"].get("sizing", "")),
+            "charts": [seen[ch["id"]] | {"says": F.by_chart(seen[ch["id"]], body, "", today, unit) if body else None, "table": F.as_text(ch)} for ch in charts],
+            "advice": {i["id"]: F.which(i, x["profile"], x["learned"], charts, body, today, unit) for i in x["items"] if i["status"] != "owned"},
+            "habit": F.habit(x["learned"], [ch for ch in charts if x["profile"].get("sizing") not in ("men", "women") or ch["who"] in (x["profile"]["sizing"], "unisex")], body, today), "finding": [about(j) | ({"waits": True} if stands and j["created"] < f"{dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=10):%Y-%m-%d %H:%M:%S}" else {}) for j in reversed(jobs) if j["status"] in ("queued", "running")],
+            "failed": [about(j) | {"error": j["error"]} for j in jobs if j["status"] == "error" and not known(j)][:10]}
+
+
+def fit_read(b: dict) -> dict:
+    """What a text says as a size chart, and what that would say for them, before it's saved."""
+    type_ = b.get("type") or ""
+    if type_ not in ("", *CHART_TYPES):
+        raise ValueError("What is it for? One of: " + ", ".join(CHART_TYPES) + ".")
+    with db() as c:
+        x = for_fit(c)
+    sizing = x["profile"].get("sizing", "")
+    who = b["who"] if b.get("who") in CHART_WHO else sizing
+    r = F.for_who(F.read_chart(text(b.get("text"), 200_000, "The chart"), a_unit(b["unit"]) if b.get("unit") else "", type_, who) | {"who": who}, sizing)
+    r.pop("who")
+    return r | {"says": F.by_chart(r | {"who": who}, x["body"], "", x["today"], x["unit"]) if r["rows"] and x["body"] else None}
+
+
+def fit_which(b: dict) -> list:
+    """The size for things that aren't in the closet: what a search found, or what's in a store."""
+    l = b.get("pieces")
+    if not isinstance(l, list) or len(l) > 12 or not all(isinstance(p, dict) for p in l):
+        raise ValueError("Send a list of at most 12 pieces.")
+    out = []
+    for p in l:
+        sizes = p.get("sizes") or []
+        if not isinstance(sizes, list) or len(sizes) > 100:
+            raise ValueError("The sizes are a list, at most 100.")
+        out.append({k: one_line(p.get(k), 300, k.capitalize()) for k in ("brand", "name", "category", "subcategory", "fit")} | {"sizes": [s for s in (one_line(s, 40, "A size") for s in sizes) if s]})
+    with db() as c:
+        x = for_fit(c)
+    return [F.which(p, x["profile"], x["learned"], x["charts"], x["body"], x["today"], x["unit"]) for p in out]
 
 
 def dead_jobs(c) -> None:
@@ -4106,6 +4613,8 @@ def retry_job(c, jid: int, ctx: dict) -> None:
         queue_find(c, p, ctx)
     elif j["kind"] == "describe":
         ask_look(c, p["look"]["id"]) if p.get("look") else queue_describe(c, [x["draft"] for x in p["photos"]])
+    elif j["kind"] == "chart":
+        queue_chart(c, p)
     else:
         queue_prices(c, p.get("scope") == "waiting")
     c.execute("DELETE FROM jobs WHERE id=?", (jid,))
@@ -4123,7 +4632,7 @@ def store_prices(c, res: dict) -> list:
         if not r:
             continue
         old = json.loads(r["stock_json"] or "{}")
-        usd = lambda k: x[k] if type(x.get(k)) in (int, float) and 0 < x[k] < 100000 else None
+        usd = lambda k: x[k] if type(x.get(k)) in (int, float) and 0 < x[k] <= MOST_MONEY else None
         said = lambda k: x.get(k) if isinstance(x.get(k), bool) else None
         price = usd("price_usd")
         url = str(x.get("url") or "")
@@ -4318,18 +4827,25 @@ class H(BaseHTTPRequestHandler):
             except Later as e:
                 return self.send(500, {"error": str(e)})
             except KeyError as e:
-                traceback.print_exc()
+                H.trouble(self)
                 return self.send(400, {"error": f"{e.args[0]} is missing."})
             except ValueError as e:
                 return self.send(400, {"error": "That can't be saved like this." if isinstance(e, UnicodeError) else str(e)})
             except (TypeError, AttributeError, OverflowError, sqlite3.IntegrityError):
-                traceback.print_exc()
+                H.trouble(self)
                 return self.send(400, {"error": "That can't be saved like this."})
             except Exception:
-                traceback.print_exc()
+                H.trouble(self)
                 return self.send(500, {"error": "Something went wrong on the server. Try again."})
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             self.close_connection = True   # nobody is listening any more
+
+    def trouble(self) -> None:
+        """What went wrong, for the log. Where it's about their measurements only the place in the code: an error can have a number of theirs in it."""
+        if not self.path.startswith("/api/fit"):
+            return traceback.print_exc()
+        kind, _, tb = sys.exc_info()
+        print(f"{kind.__name__} in " + " > ".join(f"{Path(x.filename).name}:{x.lineno}" for x in traceback.extract_tb(tb)[-4:]), flush=True)
 
     def has_key(self) -> bool:
         """Once there's a key next to the database, a change that comes straight to the port of this machine has to bring it. The real jobs have it; a test, or an
@@ -4348,6 +4864,14 @@ class H(BaseHTTPRequestHandler):
             return False
         return bool(key) and hmac.compare_digest((self.headers.get("X-Runner-Key") or "").encode(), key.encode())
 
+    def only_the_page(self) -> bool:
+        """For what's about their body: not the worker, and with the login in front of the app nobody who didn't come through it (as for changes, see has_key())."""
+        if H.brings_key(self) or gate.by_proxy() and (Path(DB_PATH).parent / "runner.key").exists() and not self.headers.get("X-Forwarded-For"):
+            self.sent(500_000, "That's too much text.")   # (who is still sending doesn't hear the answer)
+            self.send(403, {"error": "Measurements are only for the app's own page."})
+            return False
+        return True
+
     def no_key(self):
         n = self.headers.get("Content-Length") or "0"
         left = min(int(n) if n.isdigit() else 0, 40_000_000)
@@ -4361,12 +4885,14 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self): H.answer(self, H.post)
     def do_DELETE(self): H.answer(self, H.delete)
 
-    def write(self, fn):
+    def write(self, fn, say=None):
         """Runs fn(connection): all of it or nothing. Answers with the new data, as the page needs it. The same X-Once again (the first answer got lost on
-        its way to the phone): it's done already. With X-Undoes: only when the change with that key was done; else that one's key is used up now."""
+        its way to the phone): it's done already. With X-Undoes: only when the change with that key was done; else that one's key is used up now.
+        say: gives another answer than the new data; it gets what fn returned, None when nothing was done."""
         if (self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site")) and not self.headers.get("X-Page"):   # a browser with a page from before
             raise ValueError("The app was updated. Load this page again, then do that once more.")
         key, undoes = ((self.headers.get(h) or "")[:80] for h in ("X-Once", "X-Undoes"))
+        got = None
         with change() as c:
             def first(k):
                 return c.execute("INSERT OR IGNORE INTO once (key) VALUES (?)", (k,)).rowcount
@@ -4374,8 +4900,8 @@ class H(BaseHTTPRequestHandler):
                 c.execute("DELETE FROM once WHERE at < datetime('now', '-180 days')")
             never = undoes and first(undoes)
             if (not key or first(key)) and not never:
-                fn(c)
-        return self.send_built(state)
+                got = fn(c)
+        return self.send(200, say(got)) if say else self.send_built(state)
 
     def send_built(self, what):
         plain, zipped = built(what)
@@ -4404,6 +4930,8 @@ class H(BaseHTTPRequestHandler):
             return self.send_built(state)
         if p == "/api/looks":
             return self.send_built(looks_view)
+        if p == "/api/fit":
+            return self.only_the_page() and self.send(200, the_fit())
         if p == "/api/places/search":
             return self.send(200, find_place((parse_qs(urlsplit(self.path).query).get("q") or [""])[0]))
         if p == "/api/runner/profile":
@@ -4453,6 +4981,8 @@ class H(BaseHTTPRequestHandler):
         return self.send(200, f.read_bytes(), ctype, cache="private, max-age=86400" if ctype.startswith("image/") else "no-store")   # (icons: a day)
 
     def put(self, p):
+        if p.startswith("/api/fit") and not self.only_the_page():
+            return
         b = self.body()
         if p == "/api/items/laundry":
             def wash(c):
@@ -4469,11 +4999,15 @@ class H(BaseHTTPRequestHandler):
             return self.write(lambda c: mark_onsite(c, any_day(b.get("date")), b["on"], b.get("site") if "site" in b else ...))
         if p == "/api/plan":
             return self.write(lambda c: set_plan(c, b))
+        if p == "/api/wishes":
+            return self.write(lambda c: sort_wishes(c, b))
+        if p == "/api/wishes/back":
+            return self.write(lambda c: wishes_back(c, b))
         if p == "/api/wear/day":
             return self.write(lambda c: log_day(c, b))
         if p == "/api/today/swap":
             return self.send(200, swap_piece(b))
-        one = {"/api/sites": set_site, "/api/pairs": set_pair, "/api/wear/verdict": verdict, "/api/feel": set_feel, "/api/away": set_all_clothes, "/api/settings": set_settings}.get(p)
+        one = {"/api/sites": set_site, "/api/pairs": set_pair, "/api/wear/verdict": verdict, "/api/feel": set_feel, "/api/away": set_all_clothes, "/api/settings": set_settings, "/api/fit": set_fit}.get(p)
         if one:
             return self.write(lambda c: one(c, b))
         if p == "/api/forget":
@@ -4491,6 +5025,15 @@ class H(BaseHTTPRequestHandler):
         if m:
             fn, n = {"items": change_item, "review": review, "outfits": lambda c, oid, b: save_outfit(c, b, oid)}[m.group(1)], int(m.group(2))
             return self.write(lambda c: fn(c, n, b))
+        m = re.fullmatch(r"/api/fit/charts/(\d{1,15})", p)
+        if m:
+            cid = int(m.group(1))
+            if "removed" in b:
+                return self.write(lambda c: change_chart(c, cid, {"removed": int(yes(b["removed"]))}, False))
+            with db() as c:
+                was = the_chart(c, cid)
+            v = a_chart(b, was)
+            return self.write(lambda c: change_chart(c, cid, v, b.get("text") is not None or b.get("rows") is not None))
         m = re.fullmatch(r"/api/book/(new|d\d{4}-\d\d-\d\d|\d{1,15})", p)
         if m:
             return self.write(lambda c: change_page(c, m.group(1), b))
@@ -4532,6 +5075,8 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/runner/file":   # raw as well: a picture from the jobs at home
             iid = (parse_qs(urlsplit(self.path).query).get("item") or [""])[0]
             return self.runner_ok() and self.send(200, {"name": keep_file(whole(iid), self.sent(4_000_000, "That picture is too big, at most 4 MB."))})
+        if p.startswith("/api/fit") and not self.only_the_page():
+            return
         b = self.body()
         m = re.fullmatch(r"/api/items/(\d{1,15})/image/undo", p)
         if m:
@@ -4539,6 +5084,15 @@ class H(BaseHTTPRequestHandler):
         one = {"/api/looks/new": lambda c, b: new_look(c, None, b), "/api/items": lambda c, b: add_item(c, b, bool(self.headers.get("X-Waited"))), "/api/outfits": save_outfit, "/api/drafts/save": save_drafts, "/api/drafts/unsave": unsave_drafts, "/api/drafts/describe": ask_again, "/api/wear": log_wear, "/api/today/no": not_for_me, "/api/review": add_review, "/api/prices": lambda c, b: queue_prices(c)}.get(p)
         if one:
             return self.write(lambda c: one(c, b))
+        if p in ("/api/fit/read", "/api/fit/which"):   # (questions: nothing is saved)
+            return self.send(200, (fit_read if p.endswith("read") else fit_which)(b))
+        if p == "/api/fit/charts":
+            v = a_chart(b)
+            return self.write(lambda c: add_chart(c, v), lambda cid: {"id": cid or same_chart(v)})
+        if p == "/api/fit/find":
+            return self.write(lambda c: queue_chart(c, b))
+        if p == "/api/wishes/remove":
+            return self.write(lambda c: remove_wishes(c, b))
         if p == "/api/find":
             ctx = packing_context()
             return self.write(lambda c: queue_find(c, b, ctx))
@@ -4548,7 +5102,7 @@ class H(BaseHTTPRequestHandler):
             return self.write(lambda c: retry_job(c, int(m.group(1)), ctx))
         m = re.fullmatch(r"/api/finds/(\d{1,15})/(\d{1,4})/add", p)
         if m:
-            return self.add_find(int(m.group(1)), int(m.group(2)))
+            return self.add_find(int(m.group(1)), int(m.group(2)), b.get("shelf"))
         if p == "/api/picks/today" and self.runner_ok():
             return self.send(200, {"stored": store_picks(b.get("sets"))})
         if p.startswith("/api/runner/"):
@@ -4556,7 +5110,7 @@ class H(BaseHTTPRequestHandler):
         if p != "/api/picks/today":
             self.send(404, {"error": NOT_HERE})
 
-    def add_find(self, job: int, n: int):
+    def add_find(self, job: int, n: int, shelf_=None):
         with db() as c:
             r = c.execute("SELECT result FROM jobs WHERE id=? AND kind='find' AND status='done'", (job,)).fetchone()
         found = (json.loads(r["result"]) if r and r["result"] else {}).get("picks") or []
@@ -4569,10 +5123,10 @@ class H(BaseHTTPRequestHandler):
         def f(c):
             if url and c.execute("SELECT 1 FROM items WHERE url=? AND status='wishlist'", (url,)).fetchone():
                 raise ValueError("That's already on your wishlist.")
-            iid = insert_item(c, clean_item({
-                "status": "wishlist", "brand": cut("brand"), "name": cut("name") or "Find result", "color_name": cut("color_name"), "size": cut("size_to_buy"), "url": url, "retailer": cut("store"),
+            iid = new_piece(c, clean_item({
+                "status": "wishlist", "shelf": shelf_, "brand": cut("brand"), "name": cut("name") or "Find result", "color_name": cut("color_name"), "size": cut("size_to_buy"), "url": url, "retailer": cut("store"),
                 "category": x.get("category") if x.get("category") in CATEGORIES else "top", "price": x.get("price_usd") if isinstance(x.get("price_usd"), (int, float)) else None,
-                "priority": 8, "wish_status": "From a Find search, not bought", "notes": "; ".join(s for s in (cut("why", 2000), cut("closet_overlap", 2000)) if s)}))
+                "wish_status": "From a Find search, not bought", "notes": "; ".join(s for s in (cut("why", 2000), cut("closet_overlap", 2000)) if s)}))
             if img:
                 new_photo(c, iid, img, cut("image_url", 500))
         return self.write(f)
@@ -4610,7 +5164,10 @@ class H(BaseHTTPRequestHandler):
                 out["alerts"], res = [], b.get("result") if isinstance(b.get("result"), dict) else None
                 for k in {"picks", "items"} & set(res or {}):   # (a list of things, or nothing: the page shows what's in it)
                     res[k] = [x for x in res[k] if isinstance(x, dict)] if isinstance(res[k], list) else []
-                j = c.execute("SELECT kind FROM jobs WHERE id=? AND status!='done'", (jid,)).fetchone()   # (sent once more, because the first answer got lost: it's in already)
+                j = c.execute("SELECT kind, params, created FROM jobs WHERE id=? AND status!='done'", (jid,)).fetchone()   # (sent once more, because the first answer got lost: it's in already)
+                if j and j["kind"] == "chart" and b.get("ok"):   # (one that can't be read is an error with its reason; the chart they have stays)
+                    sorry = found_chart(c, json.loads(j["params"]), res or {}, j["created"])
+                    b |= {"ok": not sorry, "error": sorry or b.get("error")}
                 if j:
                     c.execute("UPDATE jobs SET status=?, result=?, error=?, finished=datetime('now') WHERE id=?",
                               ("done" if b.get("ok") else "error", json.dumps(res) if res else "", str(b.get("error") or "")[:2000], jid))

@@ -3,7 +3,7 @@ A page that doesn't have the marks yet still has its look of before; it is left 
 import re, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
-BASE = {f: (ROOT / "design/base" / f).read_text("utf8").strip("\n") for f in ("serif.css", "base.css", "icons.svg", "base.js", "flat.js")}
+BASE = {f: (ROOT / "design/base" / f).read_text("utf8").strip("\n") for f in ("serif.css", "base.css", "desk.css", "icons.svg", "base.js", "flat.js")}
 PAGES = {n: (ROOT / n / "app/www/index.html").read_text("utf8") for n in ("robe", "roam")}
 NEW = {n: p for n, p in PAGES.items() if "/* BASE */" in p}
 marks_in = lambda page, m: len(re.findall(rf"^{re.escape(m)}$", page, re.M))   # (a line of its own: base.js speaks about its marks)
@@ -14,7 +14,7 @@ def between(page: str, a: str, b: str) -> str:
     return page[at:at + re.search(rf"^{re.escape(b)}$", page[at:], re.M).start()].strip("\n")
 
 
-STYLE, ICONS, SCRIPT = ("/* BASE */", "/* /BASE */"), ("<!-- BASE -->", "<!-- /BASE -->"), ("// BASE", "// /BASE")
+STYLE, DESK, ICONS, SCRIPT = ("/* BASE */", "/* /BASE */"), ("/* DESK */", "/* /DESK */"), ("<!-- BASE -->", "<!-- /BASE -->"), ("// BASE", "// /BASE")
 
 
 class Base(unittest.TestCase):
@@ -23,12 +23,12 @@ class Base(unittest.TestCase):
 
     def test_each_part_stands_there_once_and_unchanged(self):
         for name, page in NEW.items():
-            for marks, want in ((STYLE, BASE["serif.css"] + "\n" + BASE["base.css"]), (ICONS, BASE["icons.svg"]), (SCRIPT, BASE["base.js"])):
+            for marks, want in ((STYLE, BASE["serif.css"] + "\n" + BASE["base.css"]), (DESK, BASE["desk.css"]), (ICONS, BASE["icons.svg"]), (SCRIPT, BASE["base.js"])):
                 with self.subTest(page=name, part=marks[0]):
                     self.assertEqual([marks_in(page, m) for m in marks], [1, 1]); self.assertEqual(between(page, *marks), want, f"differs from design/base: {name}, {marks[0]}")
 
     def test_both_pages_have_the_same(self):
-        for marks in (STYLE, ICONS, SCRIPT):
+        for marks in (STYLE, DESK, ICONS, SCRIPT):
             self.assertEqual(len({between(p, *marks) for p in NEW.values()}), 1, marks[0])
 
     def test_the_outfit_picture_is_the_wardrobes(self):

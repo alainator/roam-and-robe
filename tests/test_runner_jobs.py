@@ -147,6 +147,17 @@ class Loop(Case):
             self.assertTrue(R.once()); self.assertEqual((R.able("flights"), R.able("ideas"), R.able("describe")), (False, True, True))
         self.assertEqual((self.jobs()[0]["status"], self.jobs()[0]["error"], self.prompts(), R.checks_today()), ("error", "This needs the browser for the checks, and none is set up.", [], 0))
 
+    def test_a_size_chart_waits_and_needs_the_browser_like_the_others(self):
+        chart = {"id": 3, "kind": "chart", "params": {"brand": "Northfold", "who": "men", "type": "tops", "name": "", "url": ""}}; said = []
+        Wardrobe.jobs = [chart | {"status": "queued"}]; self.claude(LIMIT)
+        with mock.patch.object(R, "log", lambda *a: said.append(" ".join(map(str, a)))): R.once()
+        self.assertEqual((Wardrobe.jobs[0]["status"], R.checks_today()), ("queued", 0)); self.assertIn("job wardrobe 3 chart Northfold", said); self.later()
+        with mock.patch.object(R, "BROWSER", ""): R.once(); self.assertFalse(R.able("chart"))
+        self.assertEqual((Wardrobe.jobs[0]["status"], Wardrobe.jobs[0]["error"]), ("error", "This needs the browser for the checks, and none is set up."))
+        Wardrobe.jobs = [chart | {"status": "queued"}]
+        with mock.patch.object(R.subprocess, "run", side_effect=R.subprocess.TimeoutExpired(["claude"], 600)): self.assertTrue(R.claude_ready()); R.once()
+        self.assertEqual(Wardrobe.jobs[0]["error"], "It took longer than 10 minutes, so it was stopped.")
+
     def test_an_api_key_is_a_sign_in(self):
         (TMP / "signed-out").touch(); self.assertFalse(R.signed_in())
         with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "x", "NTFY_TOKEN": "t", "RUNNER_KEY_FILE": "/x", "EMPTY": ""}):
