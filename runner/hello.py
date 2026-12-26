@@ -28,7 +28,7 @@ def comfy() -> bool:
 
 def can() -> dict:
     claude = R.claude_ready()
-    return {"claude": claude, "browser": bool(R.BROWSER) and R.browser_up(), "push": R.pushes_on(), "cutout": cuts(), "comfy": comfy(), "deals": claude and R.ENV("DEALS") == "1", "version": R.VERSION}
+    return {"claude": claude, "browser": bool(R.BROWSER) and R.browser_up(), "push": R.pushes_on(), "vision": bool(R.ENV("OLLAMA_URL")), "cutout": cuts(), "comfy": comfy(), "deals": claude and R.ENV("DEALS") == "1", "version": R.VERSION}
 
 
 def tell(said: dict, now: float) -> None:

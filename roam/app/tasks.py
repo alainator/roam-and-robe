@@ -11,6 +11,7 @@ import secrets
 import time
 from pathlib import Path
 
+import finds
 import trips as tp
 
 ASK_AGAIN = 60                  # days until something that wasn't found is asked for once more
@@ -90,6 +91,8 @@ def facts(c) -> dict:
            "places": {(p["name"], p["city"]): p for p in places if p["kind"] != "city" and p["state"] == "found"},
            "pics": {r["key"]: r for r in rows("SELECT * FROM pics WHERE shown=1 ORDER BY id")},
            "closet": {r["id"]: r for r in rows("SELECT * FROM closet")}, "marks": rows("SELECT * FROM marks ORDER BY at, item"), "files": {}}
+    out["found"] = finds.facts(c)
+    out["timeline"] = bool(c.execute("SELECT 1 FROM track LIMIT 1").fetchone())
     for f in rows("SELECT * FROM booking_files WHERE gone='' ORDER BY id"):
         out["files"].setdefault(f["booking_id"], []).append(file_out(f))
     for m in out["marks"]:

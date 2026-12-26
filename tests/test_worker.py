@@ -77,7 +77,7 @@ class Own(unittest.TestCase):
     def test_nothing_is_set_up(self):
         """Without any setting: no pushes, no browser, no error, and no address of anybody."""
         out = subprocess.run([sys.executable, "-I", str(K.ROOT / "runner/hello.py"), "--once"], env={"PATH": os.environ["PATH"], "STATE_DIR": str(K.TMP), "CLAUDE_BIN": "/nowhere/claude"}, capture_output=True, text=True)
-        got = json.loads(out.stdout); self.assertTrue(got.pop("version")); got.pop("cutout"); self.assertEqual(got, dict.fromkeys(("claude", "browser", "push", "comfy", "deals"), False))
+        got = json.loads(out.stdout); self.assertTrue(got.pop("version")); got.pop("cutout"); self.assertEqual(got, dict.fromkeys(("claude", "browser", "push", "vision", "comfy", "deals"), False))
         self.assertEqual((R.push_topic(), R.ROAM_URL), ("", "https://travel.example/"))
         code = f"import sys; sys.path.insert(0, {str(K.ROOT / 'runner')!r}); import runner as R; print(R.pushes_on(), R.notify('a', 'b'), repr(R.ROAM_URL), R.APPS)"
         out = subprocess.run([sys.executable, "-c", code], env={"PATH": os.environ["PATH"], "NTFY_URL": "", "ROAM_URL": ""}, capture_output=True, text=True).stdout

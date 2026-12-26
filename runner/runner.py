@@ -577,7 +577,14 @@ def flight_times(p: dict) -> str:
 
 
 def liked(p: dict) -> str:
-    """What they said about places of earlier trips."""
+    """What they said about places of earlier trips, and what their photos say they had and saw in this country."""
+    f = p.get("found") if isinstance(p.get("found"), dict) else {}
+    names = lambda k: "; ".join(str(x)[:120] for x in f.get(k) or [])[:2500]
+    return liked_places(p) + (f"They have had these there already: {names('had')}. Put things they haven't had first; one of these only where a place is famous for it, and say so.\n" if f.get("had") else "") \
+        + (f"They have been to these already: {names('been')}. Leave them out, unless something new is on.\n" if f.get("been") else "")
+
+
+def liked_places(p: dict) -> str:
     if not p.get("loved") and not p.get("not_again"):
         return person().learned_text()
     names = lambda k: "; ".join(x["name"] + (f" ({', '.join(y for y in (x.get('kind'), x.get('city')) if y)})" if x.get("kind") or x.get("city") else "")
@@ -1745,6 +1752,24 @@ def photos() -> None:
         time.sleep(3)
 
 
+TRIP = {"asked": 0.0, "busy": None}
+
+
+def trip_photos() -> None:
+    """The photos of a trip, when Roam says it's time (or they tapped "Check now"). Beside the checks, because it can take minutes; it needs no browser, and Claude only when they chose that."""
+    if time.time() - TRIP["asked"] < 60 or TRIP["busy"] and TRIP["busy"].is_alive() or "travel" not in KNOWS and "travel" not in mine():
+        return
+    TRIP["asked"] = time.time()
+    try:
+        task = call("travel", "/api/runner/photos/next", {}).get("photos")
+    except Exception:                  # (an older Roam, or none just now)
+        return
+    if task:
+        import photofinds
+        TRIP["busy"] = threading.Thread(target=photofinds.run, args=(task,), daemon=True)
+        TRIP["busy"].start()
+
+
 def main():
     lock = open(STATE / ".runner.lock", "w")
     try:
@@ -1760,6 +1785,7 @@ def main():
         threading.Thread(target=photos, daemon=True).start()
     while True:
         try:
+            trip_photos()
             if once():
                 continue
         except Exception as e:

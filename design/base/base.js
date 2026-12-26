@@ -39,7 +39,7 @@ function sheet(html, closed = () => {}, label = '', kind = '') {
 }
 
 // ---- a computer: the wide window, menus at their button, and the keyboard
-const DESK = typeof matchMedia === 'function' ? matchMedia('(min-width:1200px) and (min-height:500px)') : {matches: false};
+const DESK = typeof matchMedia === 'function' ? matchMedia('(min-width:1200px) and (min-device-height:500px)') : {matches: false};
 let PRESSED = null;   // the button that was pressed last: a menu opens there
 document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('button,a,summary'), d = el && el.dataset; PRESSED = el && {el, keys: !e.detail, at: Date.now()}; if (!el) return;

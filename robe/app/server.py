@@ -182,6 +182,7 @@ CREATE TABLE IF NOT EXISTS retailer_sizing (retailer TEXT, category TEXT, fit TE
 CREATE TABLE IF NOT EXISTS not_together (a INTEGER NOT NULL, b INTEGER NOT NULL, at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (a, b), CHECK(a < b));
 CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS unworn (trip TEXT PRIMARY KEY, name TEXT NOT NULL, until TEXT NOT NULL, ids TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS day_stops (date TEXT NOT NULL, src TEXT NOT NULL, names TEXT NOT NULL, PRIMARY KEY (date, src));
 CREATE TABLE IF NOT EXISTS work_days (date TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS own_looks (id INTEGER PRIMARY KEY, photo INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL DEFAULT '{}', job INTEGER, removed INTEGER NOT NULL DEFAULT 0,
   created TEXT NOT NULL DEFAULT (datetime('now')));
@@ -479,6 +480,10 @@ def there(c=None) -> dict:
         now = None
     if now and now.date().isoformat() <= a["to"]:   # (the day after, it's over, also when nobody says so)
         return {k: a[k] for k in ("name", "lat", "lon", "tz")} | {"day": now.date().isoformat(), "now": now, "away": a}
+    h = pref(c, "here") if SET["home"] else None
+    if h and h["until"] > time.time():
+        now = dt.datetime.now(ZoneInfo(h["tz"])).replace(tzinfo=None)
+        return {k: h[k] for k in ("lat", "lon", "tz")} | {"name": "Where you are", "day": now.date().isoformat(), "now": now, "away": None}
     return {k: (SET["home"] or {}).get(k) for k in ("lat", "lon", "tz")} | {"name": (SET["home"] or {}).get("name") or "", "day": dt.date.today().isoformat(), "now": dt.datetime.now(), "away": None}
 
 
@@ -1844,7 +1849,7 @@ def state(before: str = "9999") -> dict:
                 said = d["result"]
                 d["result"] = {"status": said["status"] if said.get("status") in ("ok", "partial", "none", "blocked") else "", "note": said["note"][:400] if isinstance(said.get("note"), str) else ""}
             jobs.append(d)
-        work = {r[0] for r in c.execute("SELECT date FROM work_days")}
+        work, where_to = {r[0] for r in c.execute("SELECT date FROM work_days")}, stops_of(c)
         can = features(c)
         hist = {}  # every logged day, newest first (History tab, and editing any past day)
         for dte, iid, occ, rating, wx in c.execute("SELECT date, item_id, occasion, rating, weather_json FROM wear_log WHERE date < ? AND item_id NOT IN (SELECT id FROM wishes_off) ORDER BY date DESC, id", (before,)):
@@ -1872,7 +1877,7 @@ def state(before: str = "9999") -> dict:
         traceback.print_exc()
     new = sum(o["idea"] == 1 for o in outfits)
     return more | {"items": items, "types": list(usual(items).values()), "outfits": outfits, "removed": removed, "size_profile": prof, "recent_wear": recent,
-            "history": list(hist.values()), "taste": tst, "book": pages, "own_looks": own, "look_types": K.OF_LOOKS, "look_colors": list(K.RGB), "onsite_days": onsite, "sites": sites, "work_sites": {d_: n_ for d_, n_ in at.items() if d_ in onsite}, "day_plans": plans, "review": todo, "review_done": {k: v for k, v in decided}, "review_off": not_mine, "jobs": jobs,
+            "history": list(hist.values()), "stops": where_to, "taste": tst, "book": pages, "own_looks": own, "look_types": K.OF_LOOKS, "look_colors": list(K.RGB), "onsite_days": onsite, "sites": sites, "work_sites": {d_: n_ for d_, n_ in at.items() if d_ in onsite}, "day_plans": plans, "review": todo, "review_done": {k: v for k, v in decided}, "review_off": not_mine, "jobs": jobs,
             "runner_away": runner_away(), "ideas_paused": f"{new} outfit ideas are waiting for you. New ones come on Sundays again when fewer than {MAX_IDEAS} are left."
             if new >= MAX_IDEAS and can["claude"] else "", "today": here["day"], "app": the_page()[1]}
 
@@ -1912,9 +1917,43 @@ def day_of_trip(a: dict, day: str) -> int:
     return (dt.date.fromisoformat(day) - dt.date.fromisoformat(a["left"])).days + 1
 
 
+def set_here(c, h) -> None:
+    """On no trip, but somewhere else than at home: about where (10 km), for the weather. It counts for three hours, the next hour says it again."""
+    try:
+        now = {"lat": round(float(h["lat"]), 1), "lon": round(float(h["lon"]), 1), "tz": str(h["tz"]), "until": time.time() + 3 * 3600}
+        ZoneInfo(now["tz"])
+        good = -90 <= now["lat"] <= 90 and -180 <= now["lon"] <= 180
+    except (KeyError, TypeError, ValueError, OSError):
+        good = False
+    if good or pref(c, "here"):
+        set_pref(c, "here", now if good else None)
+
+
+def set_stops(c, b: dict) -> None:
+    """Where they were on which day, names only, as the travel app knows it: {"timeline": {day: [names]}, "places": {day: [names]}}. The places come whole every time."""
+    for src in ("timeline", "places"):
+        rows = b.get(src) if isinstance(b.get(src), dict) else {}
+        new = {d: [text(n, 120, "A place") for n in l if isinstance(n, str) and n.strip()][:20] for d, l in rows.items() if re.fullmatch(r"\d{4}-\d\d-\d\d", str(d)) and isinstance(l, list)}
+        had = {r[0]: r[1] for r in c.execute("SELECT date, names FROM day_stops WHERE src=?", (src,))}
+        for d, l in new.items():
+            if json.dumps(l) != had.get(d):
+                c.execute("INSERT OR REPLACE INTO day_stops (date, src, names) VALUES (?, ?, ?)", (d, src, json.dumps(l)))
+        if src == "places" and "places" in b:
+            c.executemany("DELETE FROM day_stops WHERE src='places' AND date=?", [(d,) for d in had.keys() - new.keys()])
+
+
+def stops_of(c) -> dict:
+    """{day: [names]} for the days something is logged for. Home isn't a place to look for."""
+    out: dict = {}
+    for d, l in c.execute("SELECT date, names FROM day_stops WHERE date IN (SELECT DISTINCT date FROM wear_log) ORDER BY date DESC, src DESC"):
+        out[d] = list({n.lower(): n for n in [*out.get(d, []), *json.loads(l)] if n.lower() not in ("home", "my place")}.values())
+    return {d: l for d, l in out.items() if l}
+
+
 def set_away(c, b: dict) -> None:
     """What the travel app says every hour: the trip they're on ({trip, name, lat, lon, tz, from, to, items, ticked}), or nothing: at home."""
     was = pref(c, "away")
+    set_here(c, b.get("here") if not b.get("trip") else None)
     if not b.get("trip"):
         if was:
             home_again(c, was)
@@ -5136,6 +5175,10 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/runner/hello":
             with change() as c:
                 hello(c, b)
+            return self.send(200, {"ok": True})
+        if p == "/api/runner/stops":
+            with change() as c:
+                set_stops(c, b)
             return self.send(200, {"ok": True})
         if p in ("/api/runner/did", "/api/runner/away"):   # (not the runner's own: they don't say it's there)
             with change() as c:

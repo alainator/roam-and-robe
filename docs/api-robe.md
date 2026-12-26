@@ -59,7 +59,8 @@ Writes (answer with the whole state unless said otherwise)
 Runner and helper only (403 through the proxy)
 - `GET /api/runner/todo` {todo: [...]}, `POST /api/runner/file?item=12` (raw picture) {name}, `POST /api/runner/did` {task, ok, result | error, again}. With `again` the task is left out until then; without it nobody asks again.
   A cut that comes back empty (somebody wears the piece) is followed by one `make` for that photo, only to offer it.
-- `POST /api/runner/away`: the travel app's `on-trip`, or {} at home; answers {ok, away}. 400 while the city's position or time zone isn't known: then everything stays as at home.
+- `POST /api/runner/stops` {timeline: {day: [names]}, places: {day: [names]}}: where they were, names only; `stops` in the state has them for days with something in the wear log.
+- `POST /api/runner/away`: the travel app's `on-trip`, or {} at home, with `here` {lat, lon, tz} (to 0.1 degree, good for 3 hours) when they're somewhere else without a trip; answers {ok, away}. 400 while the city's position or time zone isn't known: then everything stays as at home.
 - `GET /api/picks/candidates`: also `weather.hours`, `weather.week`, `feel`, and `shown: true` on what they saw already: the first set in its order, then what they changed in later sets (more than three then).
   `POST /api/picks/today`: also `line`, `pieces` [[id, text]], and `auto: true` for one nobody wrote about (it keeps the app's own text). What they changed and isn't in the sets stays where it was, first in its set.
 - `GET /api/packing-context`: also `short` {id: name}, `not_together` [lines], `unworn` (a sentence or ""), `learned` [lines].

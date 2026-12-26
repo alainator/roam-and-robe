@@ -1,0 +1,34 @@
+// Two apps from one project: Roam (with the timeline) and Robe (with the Bluetooth tape). Each is a window onto your own server, plus what a browser can't do.
+// The only libraries are the ones for passkeys. The address of the server is asked at the first start; -ProamUrl=… / -ProbeUrl=… puts it in already.
+plugins { id "com.android.application" }
+
+android {
+    namespace "best.twin"
+    compileSdk 35
+    buildToolsVersion "35.0.0"
+    defaultConfig { minSdk 29; targetSdk 35; versionCode 3; versionName "1.2" }
+    buildFeatures { buildConfig true }
+    flavorDimensions = ["app"]
+    productFlavors {
+        roam { applicationId "app.roam.travel"; buildConfigField "String", "URL", "\"${project.findProperty('roamUrl') ?: ''}\"" }
+        robe { applicationId "app.robe.wardrobe"; buildConfigField "String", "URL", "\"${project.findProperty('robeUrl') ?: ''}\"" }
+    }
+    signingConfigs {
+        own {
+            storeFile file(System.getenv("KEYSTORE") ?: "../.keystore/twin.keystore")
+            storePassword System.getenv("KEYSTORE_PASS") ?: ""
+            keyAlias "twin"
+            keyPassword System.getenv("KEYSTORE_PASS") ?: ""
+        }
+    }
+    buildTypes { release { signingConfig signingConfigs.own; minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "keep.pro" } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds false }
+    packaging { resources { excludes += ["META-INF/**", "kotlin/**", "DebugProbesKt.bin"] } }
+}
+
+dependencies {      // passkeys in the window of the app (see README.md); the rest needs no library
+    implementation "androidx.webkit:webkit:1.12.1"
+    implementation "androidx.credentials:credentials:1.3.0"
+    implementation "androidx.credentials:credentials-play-services-auth:1.3.0"
+}

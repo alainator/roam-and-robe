@@ -14,6 +14,8 @@ GET  /healthz
 GET  /api/places/search?q=            cities by name (Open-Meteo); GET /api/holidays/suggest?country=US&year=2027 (date.nager.at); POST /api/holidays/many
 POST /api/prices                      a flight price they found themselves
 and for the new pages (docs/api-roam.md has them all): PUT /api/trips/<id>/pack-list | gaps | rides | move, POST /api/bookings/<id>/files, PUT | DELETE /api/files/<id>,
+GET /api/timeline?day=, POST /api/timeline   where they were, from the Roam app on the phone; POST /api/timeline/name, DELETE /api/timeline[/<day>]
+GET /api/finds, POST /api/finds           what their photos show, for them to say yes or no: {"answers": [{"id", "yes", "name", "country_iso"}]}
 GET /pic/<name> | /file/<name>, GET /api/photos | /api/closet, PUT /api/photos/<id>; for the worker /api/runner/hello | profile | todo | file | did | closet | on-trip
 """
 from __future__ import annotations
@@ -38,7 +40,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(__file__))
+import finds  # noqa: E402
 import gate  # noqa: E402
+import immich  # noqa: E402
 import likes  # noqa: E402
 import outside  # noqa: E402
 import person  # noqa: E402
@@ -47,6 +51,7 @@ import risk  # noqa: E402
 import style  # noqa: E402
 import gflights  # noqa: E402
 import tasks  # noqa: E402
+import timeline  # noqa: E402
 import trips as tp  # noqa: E402
 from trips import mark_done, same_thing  # noqa: E402
 
@@ -68,7 +73,7 @@ CHANGES = 0                     # goes up with every write
 JOB_MINUTES = 45                # the runner gives up on a check after 25: older than this, nobody is working on it any more
 RUNNER_AWAY = 900               # seconds without a word from the worker, that says hello every 10 minutes
 RUNNER = {"seen": time.time()}
-CAN_DO = ("claude", "browser", "push", "cutout", "comfy", "deals")   # what a worker says it can
+CAN_DO = ("claude", "browser", "push", "cutout", "comfy", "deals", "vision")   # what a worker says it can
 COUNTRIES = [dict(zip(("iso", "iso2", "name", "currency", "week_start", "clock", "temp"), x)) for x in json.loads((Path(__file__).parent / "lands.json").read_text("utf-8"))]
 ISO3 = {x["iso2"]: x["iso"] for x in COUNTRIES} | {x["iso"]: x["iso"] for x in COUNTRIES}
 
@@ -246,6 +251,7 @@ def migrate(c, new: bool) -> None:
     add("trips", type=empty, way=empty)                                    # "" = the type that fits its length; how they get there, "" = by plane as far as anybody knows
     add("bookings", address=empty, address_local=empty, phone=empty)
     tasks.tables(c)
+    finds.tables(c); timeline.tables(c)
     script(c, """
         CREATE INDEX IF NOT EXISTS jobs_trip ON jobs (trip_id, kind, id); CREATE INDEX IF NOT EXISTS jobs_idea ON jobs (idea_id, id);
         CREATE INDEX IF NOT EXISTS jobs_status ON jobs (status); CREATE INDEX IF NOT EXISTS hotels_trip ON hotels (trip_id, stay);
@@ -435,7 +441,7 @@ def state() -> dict:
         "jobs": jobs_list(also={i["flight"]["job_id"] for i in ideas if i["flight"]}),
         "runner_away": runner_away(),
         "new_database": s.get("new_since") if not trips else None,   # started empty: a lost disk shouldn't look like a fresh app
-        "learned": know, "year_plan": plans, "marks": got["marks"],
+        "learned": know, "year_plan": plans, "marks": got["marks"], "found": got["found"], "immich": safely(None, immich.out), "timeline": got["timeline"],
     }
 
 
@@ -718,7 +724,8 @@ def guide_out(t: dict, brief: dict, got: dict, where: list[dict], now: dict, fir
     t["near_ok"] = now.get("city") in t["near_cities"]
     for d in brief.get("tastes") or []:
         r = got["pics"].get(tasks.dish_key(d.get("name")))
-        d |= {"pic": f"/pic/{r['small']}" if r else None, "credit": tasks.credit(r) if r else None, "done": str(d.get("name")) in t["marks"]["taste"]}
+        d |= {"pic": f"/pic/{r['small']}" if r else None, "credit": tasks.credit(r) if r else None, "done": str(d.get("name")) in t["marks"]["taste"],
+              "before": finds.before(got["found"], d.get("name"))}   # had it somewhere already, their photos say
     if brief:
         sos = brief.get("emergency")
         brief["emergency"] = sos if isinstance(sos, dict) and sos.get("number") else None
@@ -1030,6 +1037,7 @@ def brief_params(c, t, sv: dict, b: dict) -> dict:
     off = {k.split("|", 2)[2] for k in load()[0]["unlearned"] if k.startswith("place|") and k.count("|") > 1}   # what they took out of "From your trips"
     for k, value in (("loved", "loved"), ("not_again", "no")):   # on any trip so far, the newest first
         p[k] = [dict(r) for r in c.execute("SELECT item AS name, kind, city FROM marks WHERE list='place' AND value=? ORDER BY at DESC, item LIMIT 80", (value,)) if r["name"] not in off][:40]
+    p["found"] = finds.for_prompt(finds.facts(c), t["country_iso"])
     if mode == "recheck":
         p["offset"] = int(b.get("offset") or 7)
         idea = c.execute("SELECT * FROM ideas WHERE id=?", (t["idea_id"],)).fetchone()
@@ -1975,6 +1983,59 @@ def land_of(c, city: str, t) -> str:
     return next((iso for iso, name in countries(c).items() if tp.plain(name) == land), t["country_iso"])
 
 
+def known_places() -> list[dict]:
+    """What the timeline may call a spot: the hotels, bookings and guide places of their trips that have a point on the map."""
+    out = []
+    for t in json.loads(state_json()[0])["trips"]:
+        for x in [*((t.get("brief") or {}).get("places") or []), *(t.get("bookings") or []), *(t.get("stays") or [])]:
+            n, la, lo = x.get("name") or x.get("title") or x.get("place"), x.get("lat"), x.get("lon")
+            if n and timeline.number(la, -90, 90) and timeline.number(lo, -180, 180):
+                out.append({"name": str(n), "lat": la, "lon": lo})
+    return out
+
+
+PHOTOS = {"out": 0.0, "looked": 0.0}    # when a look at the photos was handed to the worker; when it was last asked whether one is due
+
+
+def photos_due() -> dict | None:
+    """The next look at their Immich, with what the trip's guide has, so that a dish of it gets its name. At most one at a time (an hour without an answer: again)."""
+    d = immich.load()
+    if not d.get("key") or time.time() - PHOTOS["out"] < 3600 or not d.get("asked") and time.time() - PHOTOS["looked"] < 300:
+        return None
+    PHOTOS["looked"] = time.time()
+    s = json.loads(state_json()[0])
+    task = immich.due(d, s["trips"], dt.datetime.now(dt.timezone.utc), lambda t: tp.zone(t.get("tz")))
+    if not task:
+        return None
+    PHOTOS["out"] = time.time()
+    t = next((x for x in s["trips"] if x["id"] == task["trip"]), None)
+    b = (t or {}).get("brief") or {}
+    with db() as c:
+        lands = countries(c)
+    guide = {"iso": t["country_iso"], "city": tasks.first_city(t["city"]), "where": ", ".join(x for x in (tasks.first_city(t["city"]), lands.get(t["country_iso"], "")) if x), "tastes": [str(x.get("name")) for x in b.get("tastes") or []],
+             "places": [{k: x.get(k) for k in ("name", "kind", "city", "lat", "lon")} for x in b.get("places") or []]} if t else {}
+    return task | {"url": d["url"], "key": d["key"], "ai": d.get("ai") or "local", "guide": guide, "isos": {tp.plain(n): i for i, n in lands.items()} | {tp.plain(x["name"]): x["iso"] for x in COUNTRIES}}
+
+
+def answer_finds(c, b: dict) -> None:
+    """Yes or no to what their photos show. A yes to something of a trip's guide, from the days of that trip, ticks it there too."""
+    rows = b.get("answers")
+    finds.answer(c, rows, dt.datetime.now(tp.zone(HOME_TZ)).strftime("%Y-%m-%d %H:%M"), countries(c))
+    ids = [a["id"] for a in rows if isinstance(a, dict) and a.get("yes") is True and isinstance(a.get("id"), int)]
+    said = [dict(r) for i in ids for r in c.execute("SELECT * FROM finds WHERE id=?", (i,))]
+    for t in c.execute("SELECT * FROM trips").fetchall() if said else []:
+        here = [f for f in said if (t["fly_out"] or t["start"]) <= f["last"] <= (t["fly_back"] or t["end"])]
+        r = here and c.execute("SELECT result FROM jobs WHERE trip_id=? AND kind='brief' AND status='done' AND json_extract(params, '$.mode')='initial' AND result!='' ORDER BY id DESC LIMIT 1", (t["id"],)).fetchone()
+        if not r:
+            continue
+        brief = json.loads(r[0])
+        for f in here:
+            which = "taste" if f["kind"] in ("dish", "drink") else "place"
+            x = next((x for x in brief.get("tastes" if which == "taste" else "places") or [] if isinstance(x, dict) and same_thing({"item": str(x.get("name"))}, {"item": f["name"]})), None)
+            if x and not c.execute("SELECT 1 FROM marks WHERE trip_id=? AND list=? AND item=?", (t["id"], which, str(x["name"]))).fetchone():     # (what they said about it themselves stays)
+                mark_places(c, t, {"list": which, "items": [{"item": str(x["name"]), "qty": "been", "done": True}]})
+
+
 def mark_places(c, t, b: dict) -> None:
     """Been, loved, not for me; had it. Kept with what the guide says about it now, because it outlives the guide and the trip."""
     which = b["list"]
@@ -2241,6 +2302,9 @@ class H(BaseHTTPRequestHandler):
             with db() as c:
                 c.execute("SELECT 1 FROM trips LIMIT 1").fetchone()
             return self.send(200, {"ok": True})
+        if p == "/.well-known/assetlinks.json":   # which Android apps belong to the address of the sign-in, for passkeys (android/README.md); only when they put the file there
+            f = Path(DB_PATH).parent / "assetlinks.json"
+            return self.send(200, json.loads(f.read_text("utf-8"))) if f.is_file() else self.send(404, {"error": "not found"})
         if p == "/api/state":
             return self.send_state()
         if p.startswith("/api/runner/"):
@@ -2252,6 +2316,20 @@ class H(BaseHTTPRequestHandler):
                 return self.send(404, {"error": "not found"})
             head = {"Cache-Control": "private, max-age=31536000, immutable"} | ({"Content-Disposition": "inline", "X-Content-Type-Options": "nosniff"} if folder is FILES else {})
             return self.send(200, (folder / m.group(2)).read_bytes(), tasks.TYPES[m.group(2).rsplit(".", 1)[1]], head=head)
+        if m := re.fullmatch(r"/api/finds/(\d+)", p):
+            with db() as c:
+                x = finds.more(c, int(m.group(1)))
+            return self.send(200, x) if x else self.send(404, {"error": "That isn't there any more."})
+        if p == "/api/timeline":   # one day, and which days there are
+            q = (urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("day") or [""])[0]
+            known = known_places()
+            with db() as c:
+                l = timeline.days(c)
+                d = q if tp.is_day(q) else l[0] if l else dt.date.today().isoformat()
+                return self.send(200, {"days": l, **timeline.day(c, d, known, time.time())})
+        if p == "/api/finds":
+            with db() as c:
+                return self.send(200, {"finds": finds.waiting(c)})
         if p == "/api/photos":   # the five to choose from
             of = (urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("of") or [""])[0]
             with db() as c:
@@ -2327,7 +2405,19 @@ class H(BaseHTTPRequestHandler):
             with db() as c:
                 return self.send(200, {"have": {str(r["id"]): r["src"] for r in c.execute("SELECT id, src FROM closet WHERE src!='' AND gone=''")}})
         if p == "/api/runner/on-trip":
-            return self.send(200, on_trip(json.loads(state_json()[0])["trips"], now))
+            s = json.loads(state_json()[0])
+            out = on_trip(s["trips"], now)
+            if not out.get("trip"):
+                with db() as c:
+                    out["here"] = timeline.rough(c, s["settings"].get("home"), time.time())
+            return self.send(200, out)
+        if p == "/api/runner/stops":   # names only, for the wardrobe app: the last days of the timeline, and the places they said yes to
+            known, seen = known_places(), {}
+            with db() as c:
+                for r in c.execute("SELECT name, first, last, times FROM finds WHERE state='yes' AND kind IN ('eat', 'see') AND name!=''"):
+                    for d in {r["last"], r["first"]} - {""}:
+                        seen.setdefault(d, []).append(r["name"])
+                return self.send(200, {"timeline": timeline.stops(c, known, time.time()), "places": seen})
         return self.send(404, {"error": "not found"})
 
     def put(self, p):
@@ -2584,6 +2674,17 @@ class H(BaseHTTPRequestHandler):
                 changed = c.total_changes != before
             CHANGES += changed
             return self.send(200, {"job": dict(r) | {"params": json.loads(r["params"])} if r else None})
+        if p == "/api/runner/photos/next":
+            return self.send(200, {"photos": photos_due()})
+        if p == "/api/runner/photos":   # how the look at the photos went
+            b, now, new = self.body(), dt.datetime.now(dt.timezone.utc), 0
+            with LOCK, db() as c:
+                if not b.get("error"):
+                    new = finds.add(c, b.get("finds") or [], "immich")
+            immich.looked(b.get("task") or {}, now, new, int(b.get("seen") or 0), str(b.get("error") or ""))
+            PHOTOS["out"] = 0.0
+            CHANGES += 1
+            return self.send(200, {"ok": True, "new": new})
         if p == "/api/runner/reset":   # the runner just started (there is only one): nothing is running
             with LOCK, db() as c:
                 n = c.execute("UPDATE jobs SET status='queued', tries=tries+1 WHERE status='running' AND tries=0").rowcount
@@ -2624,6 +2725,36 @@ class H(BaseHTTPRequestHandler):
                 if c.execute(f"SELECT 1 FROM bookings WHERE trip_id=? AND {' AND '.join(k + ' IS ?' for k in v)}", [t["id"], *v.values()]).fetchone():
                     raise ValueError("That booking is already in the list.")
                 c.execute(f"INSERT INTO bookings (trip_id, {', '.join(v)}) VALUES (?, {', '.join('?' * len(v))})", [t["id"], *v.values()])
+            return self.write(f)
+        if p == "/api/finds":
+            return self.write(answer_finds)
+        if p == "/api/timeline":   # from the app on the phone: every few minutes on the way, so nothing else is woken up for it
+            b = self.body()
+            with LOCK, db() as c:
+                first, n = not c.execute("SELECT 1 FROM track LIMIT 1").fetchone(), timeline.add(c, b.get("points"), time.time())
+            CHANGES += first
+            return self.send(200, {"ok": True, "kept": n})
+        if p == "/api/timeline/name":
+            return self.write(timeline.name)
+        if p == "/api/immich":   # tried before it's kept, and not while everybody waits
+            b = self.body()
+            immich.link(b.get("url"), b.get("key"), dt.datetime.now(dt.timezone.utc))
+            self.raw = b"{}"
+            return self.write(lambda c, b: None)
+        if p == "/api/immich/check":
+            def f(c, b):
+                n = b.get("days")
+                if not immich.load().get("key"):
+                    raise Gone("Immich isn't linked any more.")
+                if not isinstance(n, int) or not 1 <= n <= immich.MOST_DAYS:
+                    raise ValueError(f"From 1 to {immich.MOST_DAYS} days.")
+                immich.change(asked=(dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=n)).isoformat(timespec="seconds"), tried="", note="")
+            return self.write(f)
+        if p == "/api/immich/ai":
+            def f(c, b):
+                if b.get("ai") not in ("local", "claude"):
+                    raise ValueError("Pick one of the list.")
+                immich.change(ai=b["ai"])
             return self.write(f)
         if p == "/api/trips":
             def f(c, b):
@@ -2710,6 +2841,12 @@ class H(BaseHTTPRequestHandler):
         return True
 
     def delete(self, p):
+        if m := re.fullmatch(r"/api/timeline(?:/(\d{4}-\d{2}-\d{2}))?", p):
+            return self.write(lambda c, b: timeline.forget(c, m.group(1)))
+        if p == "/api/immich":
+            def f(c, b):
+                immich.file().unlink(missing_ok=True)
+            return self.write(f)
         m = re.fullmatch(r"/api/(ideas|bookings|trips|jobs|visited|files)/(\d+)", p) or re.fullmatch(r"/api/(holidays|onsite)/(\d{4}-\d{2}-\d{2})", p)
         if not m:
             return self.send(404, {"error": "not found"})

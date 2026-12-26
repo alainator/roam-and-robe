@@ -4,6 +4,11 @@
 | Lucide icons 0.462.0, parts from Feather | in both pages, `design/base/icons.svg` | ISC, parts MIT |
 | Noto Serif Display (a part of its letters) | in both pages, `design/base/serif.css` | SIL Open Font License 1.1 |
 
+| AndroidX: webkit, credentials and what they need | in the Android apps (the APK files), not in this repository | Apache License 2.0 |
+| Google Play services: auth, base, fido, identity (googleid) | in the APK files, for passkeys on older Androids | [Android Software Development Kit License](https://developer.android.com/studio/terms.html), not free software |
+
+The two parts from Google Play services come in through `credentials-play-services-auth` in `android/app/build.gradle`. Without that line the apps build from free software only, and passkeys need Android 14 or newer.
+
 Asked while the apps run, not included: OpenStreetMap (© OpenStreetMap contributors, ODbL), Open-Meteo (CC BY 4.0), GeoNames, Wikipedia and Wikimedia Commons (each picture with its author and license), Google Flights and Hotels through your own browser. The style guide of shop stylists holds counts from looks that Uniqlo publishes; no pictures of theirs are included. Names of shops and brands belong to their owners.
 
 The pictures in `demo/clothes`, `demo/places` and `demo/wear` were generated for this repository with Z-Image-Turbo (Apache License 2.0). They show no real products or places.

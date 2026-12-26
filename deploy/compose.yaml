@@ -71,6 +71,8 @@ services:
       NTFY_TOKEN: ${NTFY_TOKEN:-}
       MORNING_HOUR: ${MORNING_HOUR:-7}
       DEALS: ${DEALS:-}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      VISION_MODEL: ${VISION_MODEL:-gemma4:26b}
       COMFYUI_URL: ${COMFYUI_URL:-}
       WORKER_OFF: ${WORKER_OFF:-}
     volumes:

@@ -35,6 +35,8 @@ Then open http://127.0.0.1:8080 (Roam) and http://127.0.0.1:8081 (Robe). Tap wha
 - **Ideas**: places to go on days that suit you, by your travel style and your own words.
 - **Flights and hotels**: prices are watched. You choose stops, layovers, cabin, bags and the kind of place to stay. Nothing is ever booked for you.
 - **The trip itself**: bookings, reminders, weather, a packing list, tickets. Also without a connection.
+- **From your photos**: link your [Immich](https://immich.app), and in the evenings of a trip Roam looks through the new photos and asks what you ate, drank and saw. You say yes or no. A model on your own machine looks at them; Claude only if you choose that.
+- **Timeline**: where you were, day by day, kept on your own server. It needs the Android app.
 
 ## Robe: clothes
 | Wishlist | Measurements and size charts |
@@ -56,6 +58,17 @@ The same two apps use the whole window: a side bar with names, details beside th
 ![Robe on a computer: the closet with its filters](docs/images/robe-desk.png)
 ![Roam on a computer: a trip at a glance](docs/images/roam-desk.png)
 
+## On an Android phone
+Both apps also run in the browser of any phone. The Android apps add what a browser can't do: Roam keeps the timeline, and Robe talks to the Bluetooth tape. They are windows onto **your own server**, so install that first.
+
+1. Get `roam.apk` and `robe.apk` from [Releases](https://github.com/alainator/roam-and-robe/releases), Android 10 or newer. Android asks once whether your browser may install apps.
+2. Open the app and type the address of your server.
+3. For the timeline: More, Timeline, turn it on. It's off until you do.
+
+**What the timeline does with your location.** It asks for your location also in the background, because it works while the app is closed. The points go from the phone to your server and stay there; no map service is asked. If Robe is linked too, it gets the names of the places you were at, and when you're away from home a spot rounded to about 10 km, which it sends to Open-Meteo for the weather. You can delete a day or all of it. Use https for your server: over plain http, others in the same network can read along.
+
+There's no store, so updates don't come by themselves: install the newer file over the old one. Building them yourself: [android/README.md](android/README.md).
+
 ## Install
 You need Docker with Compose.
 
@@ -75,6 +88,7 @@ Open port 8080 (Roam) and 8081 (Robe), type the setup code and choose a password
 |---|---|
 | `roam`, `robe` | the two apps: Python's standard library and one page each |
 | `runner`, `worker` | the jobs in the background |
+| `android` | the two Android apps, one project |
 | `deploy` | Docker files |
 | `design` | what both pages share |
 | `demo` | Claude's trips and closet, and what records the films above |

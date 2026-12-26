@@ -19,7 +19,8 @@ What isn't set up is off, and the apps don't show it. `docker compose exec worke
 - **Back up** the volumes `roam-and-robe_roam_data` and `roam-and-robe_robe_data`. The others can be made again.
 - **From outside your home**: use a VPN, or a reverse proxy with https in front. The password login stays on in this file.
 - **Docker says "all predefined address pools have been fully subnetted"**: give the two networks addresses of their own in a `compose.override.yaml` (`networks: {inside: {ipam: {config: [{subnet: <a free range>}]}}, browsing: ...}`).
-- **What leaves your machine**: names of cities, places and dishes to OpenStreetMap, Open-Meteo and Wikipedia; what a check is about, with what you wrote about yourself, to Claude; pushes to the ntfy server you chose.
+- **Photos of your trips**: Roam, More, What's connected takes the address of your Immich and a key with only `asset.read` and `asset.view`. Set `OLLAMA_URL` and `VISION_MODEL`, and a model of your own looks at them. If you choose Claude instead, small copies of the photos go to Claude, without those where Immich recognized people.
+- **What leaves your machine**: names of cities, places and dishes to OpenStreetMap, Open-Meteo and Wikipedia; the position of your home and of your trips to Open-Meteo for the weather, and with the timeline on, a spot rounded to about 10 km when you're away from home; the names of what you said yes to in your photos, to Claude when it writes a guide; what a check is about, with what you wrote about yourself, to Claude; pushes to the ntfy server you chose.
 - **Better cut-outs**: the model BiRefNet general as `birefnet-general.onnx` (973 MB, for example from the releases of github.com/danielgatis/rembg) in the folder `MODELS`. Without it, photos on an even background are cut out well, others stay as they are.
 
 # Several stacks

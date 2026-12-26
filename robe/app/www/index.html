@@ -45,7 +45,7 @@ h1{font-size:30px}h2{font-size:23px}h3{font-size:19px}.price{font:400 42px/1 var
 .nav a{flex:1;min-width:0;text-align:center;font-size:11.5px;color:var(--q);text-decoration:none;position:relative}.nav a span{display:grid;place-items:center;width:54px;height:30px;margin:0 auto 2px;border-radius:15px}
 .nav a[aria-current]{color:var(--ink);font-weight:600}.nav a[aria-current] span{background:var(--soft);color:var(--ac)}
 .nav b{position:absolute;left:calc(50% + 6px);top:0;min-width:17px;height:17px;padding:0 5px;border-radius:9px;background:var(--warn);color:var(--bg);font-size:11px;line-height:17px}   /* something waits there */
-@media (min-width:840px) and (min-height:500px){.page{padding:26px 34px 40px;max-width:1240px;margin:0 auto 0 92px}h1{font-size:38px}h2{font-size:28px}
+@media (min-width:840px) and (min-device-height:500px){.page{padding:26px 34px 40px;max-width:1240px;margin:0 auto 0 92px}h1{font-size:38px}h2{font-size:28px}
   .nav{right:auto;top:0;width:92px;height:auto;flex-direction:column;gap:14px;padding:26px 6px;border:0;border-right:1px solid var(--line)}.nav a{flex:none}}
 
 /* a group of rows, thin lines inside, none around */
@@ -102,7 +102,7 @@ h1{font-size:30px}h2{font-size:23px}h3{font-size:19px}.price{font:400 42px/1 var
 @keyframes up{from{transform:translateY(100%)}}
 @media (min-width:840px){.sheet{width:560px;margin:auto;border-radius:24px;padding-bottom:24px;animation-name:in}.sheet .grab{display:none}@keyframes in{from{opacity:0;transform:translateY(14px)}}}
 .toast{position:fixed;z-index:9;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:14px;width:max-content;max-width:calc(100% - 28px);padding:11px 16px;border-radius:23px;background:var(--ink);color:var(--bg);font-size:14px}.toast button{min-height:40px;margin:-9px -8px -9px 0;padding:0 8px;border:0;background:none;font-weight:600;text-decoration:underline;text-underline-offset:3px}
-@media (min-width:840px) and (min-height:500px){.toast{bottom:26px}}
+@media (min-width:840px) and (min-device-height:500px){.toast{bottom:26px}}
 
 /* a pile of cards, deck() */
 .deck{position:relative;display:grid;touch-action:pan-y;user-select:none;-webkit-user-select:none}.deck>*{grid-area:1/1;border-radius:22px;background:var(--card);will-change:transform}.deck>.gone{transition:transform .28s ease-out,opacity .28s;opacity:0}.deck>.back{transition:transform .24s ease-out}
@@ -158,7 +158,7 @@ button.p:active img{transform:scale(.985)}.stage>.q{padding:14px;color:var(--on-
 .cards:empty{display:none}.card{display:grid;grid-row:1/-1;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);scroll-snap-align:start;scroll-snap-stop:always;min-width:0}
 .cap{position:relative;padding:9px 2px 0}.cap .eye{display:flex;align-items:center;gap:5px}.cap .eye .i{width:14px;height:14px;stroke-width:2.2}.cap h2{margin:2px 0 3px;font-size:23px}.cap h2.long{font-size:20px}.cap p:not(.eye){font-size:14px;line-height:1.38}.cap h2 button{all:unset;cursor:pointer}.cap h2 button::after{content:"";position:absolute;inset:0;border-radius:10px}.cap h2 button:focus-visible::after{outline:2px solid var(--ink);outline-offset:3px}
 .card .btns{margin-top:10px;align-self:end}.btn.main{padding:0 14px}.btns .btn:not(.main,.text){padding:0 18px}.card.end{grid-row:1/2}.card.end .flat{display:grid;place-items:center}.card.end .btns{position:relative;margin:0;align-self:center;justify-content:center;flex-direction:column;align-items:center}.card.end .btn{border-color:rgba(29,28,26,.22);color:var(--on-tile)}.card.end .btn.text{border-color:transparent;color:var(--on-tile-q)}
-.minis,.shots{display:flex;gap:10px;margin:0 -18px;padding:0 18px 2px;overflow-x:auto;scrollbar-width:none}.mini{flex:0 0 128px;padding:0;border:0;background:none;text-align:left;text-decoration:none;font-size:12.8px;line-height:1.3}.mini b{display:block;margin-top:5px;font-weight:600}.shots .shot{width:96px;height:128px}
+.minis,.shots{display:flex;gap:10px;margin:0 -18px;padding:0 18px 2px;overflow-x:auto;scrollbar-width:none}.mini.wide_{display:block;width:min(100%,260px);margin:6px 0 14px}.mini{flex:0 0 128px;padding:0;border:0;background:none;text-align:left;text-decoration:none;font-size:12.8px;line-height:1.3}.mini b{display:block;margin-top:5px;font-weight:600}.shots .shot{width:96px;height:128px}
 .screen+*{margin-top:14px}.hours{display:flex;justify-content:space-between;margin:12px 0 4px;text-align:center}.hours span{font-size:16px;font-weight:600}.hours small{display:block;font-size:11.5px;font-weight:400;color:var(--q)}.facts-line{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0;font-size:13.5px;color:var(--q)}.facts-line span{display:inline-flex;align-items:center;gap:6px}.facts-line .i{width:16px;height:16px;color:var(--ac)}
 .knob{position:relative;width:46px;height:28px;border-radius:99px;background:var(--off);flex:none;transition:background .16s}.knob::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(var(--shade),.35);transition:transform .16s}[aria-checked=true]>.knob{background:var(--ink)}[aria-checked=true]>.knob::after{transform:translateX(18px);background:var(--bg)}
 
@@ -222,7 +222,7 @@ dl{margin:0}dl>div{display:flex;gap:12px;padding:8px 0;border-top:1px solid var(
 .pulled{overflow:hidden;overflow:clip}.pulled>.face{border-radius:16px;will-change:transform}.pulled>.face::after{display:none}
 .lifting :is(.shelf-top,.wish,.nothing,.add-shelf,[data-id=off]):not(.up){transform:translateY(0);transition:transform .2s cubic-bezier(.2,.8,.2,1)}.up{z-index:4;will-change:transform}.face::before{content:"";position:absolute;z-index:-1;inset:0 8px;border-radius:18px;background:var(--card);box-shadow:0 1px 2px rgba(var(--shade),.1),0 10px 26px rgba(var(--shade),.2);opacity:0;transition:opacity .16s}.first>.face::after{opacity:0}.up>.face{background:none}.up>.face::before{opacity:1}.up>.face::after{opacity:0}.up .grip{cursor:grabbing;color:var(--ink)}.lifting{user-select:none;-webkit-user-select:none}
 .full{display:flex;flex:1;gap:13px;min-width:0;text-decoration:none;font-size:14.5px;line-height:1.35}.full>.tile{width:88px;height:104px;margin:0;aspect-ratio:auto;flex:none}.full>div{flex:1;min-width:0}.wish-top{display:flex;gap:10px;justify-content:space-between}.wish-top b{font-weight:600;min-width:0}.wish-top span{flex:none;font-weight:600}.full small{display:block;font-size:13px;color:var(--q)}.full small.good{color:var(--good)}.full small.warn,.wish .warn{color:var(--warn)}.big .face::after{left:18px}.gain{margin-top:4px;font-weight:600;font-size:14px;color:var(--ac)}.gain.none_{font-weight:400;color:var(--q)}
-.pickbar{position:fixed;z-index:4;left:0;right:0;bottom:0;display:flex;gap:8px;padding:12px max(18px,env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));background:var(--card);border-top:1px solid var(--line)}.pickbar .btn{flex:1;padding:0 10px;white-space:nowrap}@media (max-width:839px),(max-height:499px){[data-view=wish].picking .nav{display:none}}.line>.tick{margin:0 2px 0 2px}
+.pickbar{position:fixed;z-index:4;left:0;right:0;bottom:0;display:flex;gap:8px;padding:12px max(18px,env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));background:var(--card);border-top:1px solid var(--line)}.pickbar .btn{flex:1;padding:0 10px;white-space:nowrap}@media (max-width:839px),(max-device-height:499px){[data-view=wish].picking .nav{display:none}}.line>.tick{margin:0 2px 0 2px}
 .about{display:flex;align-items:center;gap:13px}.about .tile{width:52px;height:62px;margin:0;aspect-ratio:auto;flex:none;border-radius:11px}.about>div{min-width:0}.about h2{font-size:20px}.about+.list{margin-top:8px}.place_>div{display:flex;gap:7px}.place_ .btn{flex:1 1 auto;padding:0 10px;white-space:nowrap}.row .chips.wrap{margin:0;padding:0}.lists_{align-items:flex-start}#tells{top:0}.over_{rotate:180deg}.left_{rotate:-90deg}.right_{rotate:90deg}
 .cost-box{margin-top:12px;padding:12px 14px;border-radius:15px;background:var(--bg)}.now_{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-weight:600}.now_ .price{font-size:32px;font-weight:400}.now_ s{font-weight:400;color:var(--q)}.cost-box .q{font-size:13.5px}.cost-box .row{margin-top:8px;padding:8px 0}.cost-box .tell{margin:4px 0 0}.cost-box .tell input{background-color:var(--card)}.acts{display:flex;gap:10px;margin:4px -12px 0}.acts .btn{min-height:44px;font-size:14px;font-weight:400}.mine{white-space:pre-line;font-size:14.5px}
 .find{display:flex;gap:13px;padding:12px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.4}.find:first-of-type{border-top:0}.find>.tile{width:88px;height:112px;aspect-ratio:auto;flex:none;margin:0}.find>div{flex:1;min-width:0}.find small{display:block;font-size:13px;color:var(--q)}.find b{font-weight:600}.find .btns{margin-top:8px;align-items:center}.find .btn{min-height:40px;padding:0 14px;font-size:14px}
@@ -265,12 +265,12 @@ dl{margin:0}dl>div{display:flex;gap:12px;padding:8px 0;border-top:1px solid var(
 /* messages */
 #msg{position:fixed;z-index:9;left:0;right:0;bottom:calc(90px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:8px;padding:0 14px;pointer-events:none}#msg>div{display:flex;align-items:center;gap:14px;max-width:min(540px,100%);padding:11px 16px;border-radius:23px;background:var(--ink);color:var(--bg);font-size:14px;line-height:1.35;box-shadow:0 6px 24px rgba(20,15,5,.2);pointer-events:auto;animation:rise .2s ease-out}#msg button{flex:none;min-height:40px;margin:-9px -8px -9px 0;padding:0 8px;border:0;background:none;color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px}#msg :focus-visible{outline-color:currentColor;outline-offset:-3px;border-radius:12px}@keyframes rise{from{opacity:0;transform:translateY(var(--rise,8px))}}
 [data-view=piece]>#msg,[data-view=outfit]>#msg,[data-view=look]>#msg,[data-view=page]>#msg{bottom:calc(24px + env(safe-area-inset-bottom))}
-dialog #msg{bottom:auto;top:calc(12px + env(safe-area-inset-top));--rise:-8px}@media (max-width:839px),(max-height:499px){[data-view=today]>#msg,[data-view=new]>#msg,[data-view=setup]>#msg,[data-view=outfits]:has(.pile)>#msg{bottom:auto;top:calc(12px + env(safe-area-inset-top));--rise:-8px}}   /* where the next tap is at the bottom, they stand at the top */
-@media (max-width:839px),(max-height:499px){[data-view=piece] .nav,[data-view=outfit] .nav,[data-view=look] .nav,[data-view=page] .nav{display:none}}   /* a page of its own: back is at its upper left */
+dialog #msg{bottom:auto;top:calc(12px + env(safe-area-inset-top));--rise:-8px}@media (max-width:839px),(max-device-height:499px){[data-view=today]>#msg,[data-view=new]>#msg,[data-view=setup]>#msg,[data-view=outfits]:has(.pile)>#msg{bottom:auto;top:calc(12px + env(safe-area-inset-top));--rise:-8px}}   /* where the next tap is at the bottom, they stand at the top */
+@media (max-width:839px),(max-device-height:499px){[data-view=piece] .nav,[data-view=outfit] .nav,[data-view=look] .nav,[data-view=page] .nav{display:none}}   /* a page of its own: back is at its upper left */
 .nav a span .i{width:21px;height:21px}
 
 /* the big tablet and the laptop: two columns, lines of at most 80 characters */
-@media (min-width:840px) and (min-height:500px){
+@media (min-width:840px) and (min-device-height:500px){
   .page{padding:calc(26px + env(safe-area-inset-top)) 34px calc(40px + env(safe-area-inset-bottom));max-width:1400px}.lead,.told,.none p,.fold p,.over>p{max-width:64ch}.head .round.before{display:none}h1.snug{font-size:34px}
   .chips,.minis,.shots,.opts{margin-left:0;margin-right:0;padding-left:0;padding-right:0}.sheet .chips:not(.wrap),.sheet .opts{margin-left:-18px;margin-right:-18px;padding-left:18px;padding-right:18px}section .opts,section .minis{flex-wrap:wrap}section .shots{display:grid;grid-template-columns:repeat(6,minmax(0,104px))}section .shots .shot{width:100%;height:auto;aspect-ratio:3/4}section .opts{gap:14px 13px}
   .two{display:grid;grid-template-columns:minmax(0,500px) minmax(0,1fr);gap:34px;align-items:start}.two>.left{display:flex;flex-direction:column;position:sticky;top:26px;height:calc(100svh - 66px);max-height:calc(46vw + 330px);min-height:560px}.two>.left>*{flex:none}.two>.left>.card{flex:1 1 auto;min-height:0;margin-top:14px;grid-template-rows:minmax(0,1fr) auto auto}
@@ -291,12 +291,12 @@ dialog #msg{bottom:auto;top:calc(12px + env(safe-area-inset-top));--rise:-8px}@m
   body>#msg{left:92px;bottom:26px}[data-view=today]>#msg{left:calc(126px + min(500px,(100vw - 188px)*.528) + 28px)}[data-view=outfits]:has(.pile)>#msg{left:560px}
   .sheet:has(.cards){width:min(980px,94vw)}.sheet .cards{grid-auto-columns:calc((100% - 24px)/3);grid-template-rows:300px auto auto}.sheet .card:not(:first-child) .btn.main{border-color:var(--line);background:none;color:var(--ink)}
 }
-@media (min-width:840px) and (max-width:1199px) and (min-height:500px){
+@media (min-width:840px) and (max-width:1199px) and (min-device-height:500px){
   .two{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:28px}.days{gap:2px}.day{font-size:11px}.how{grid-template-columns:minmax(0,1fr)}.other .flat{height:200px}.others.n3 .flat{height:150px}.other .serif{font-size:17px}
   #tab-piece:not([hidden]),#tab-look:not([hidden]),#tab-page:not([hidden]),.outfit{grid-template-columns:minmax(0,.8fr) minmax(0,1fr);gap:22px}.top{max-height:460px}.outfit-top{max-height:440px}.over{padding:22px}.pile{grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:0 28px}.over .foot{margin:0 -22px;padding-left:22px;padding-right:22px}
   .gallery{grid-template-columns:repeat(3,minmax(0,1fr))}#tab-history:not([hidden]){grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0 26px}
 }
-@media (min-width:840px) and (max-width:1199px) and (min-height:1000px){   /* the tablet upright: the outfit over the whole width, the rest below it */
+@media (min-width:840px) and (max-width:1199px) and (min-device-height:1000px){   /* the tablet upright: the outfit over the whole width, the rest below it */
   .two{grid-template-columns:minmax(0,1fr);gap:20px}.two>.left{position:static;height:auto;max-height:none;min-height:0}.two>.left>.card .flat{height:clamp(560px,43svh,660px)}.card.big .cap h2.long{font-size:28px}.card.big .btns{max-width:500px}.day{font-size:12px}.other .flat{height:250px}.others.n3 .flat{height:210px}.other .serif{font-size:19px}.how{grid-template-columns:repeat(2,minmax(0,1fr))}[data-view=today]>#msg{left:92px}
 }
 .cap .plus{font-weight:600;color:var(--ink)}
@@ -308,8 +308,8 @@ dialog #msg{bottom:auto;top:calc(12px + env(safe-area-inset-top));--rise:-8px}@m
   .x_{display:grid;position:sticky;z-index:4;top:0;float:right;width:40px;height:40px;margin:-6px -8px 0 6px;background:var(--card)}.x_ .i{width:19px;height:19px}.sheet.full .x_{display:none}
   .skip{display:block;position:fixed;z-index:30;left:14px;top:10px;min-height:44px;padding:0 18px;border:0;border-radius:22px;background:var(--ink);color:var(--bg);font-weight:600}.skip:not(:focus-visible){width:1px;height:1px;min-height:0;padding:0;overflow:hidden;clip-path:inset(50%)}
 }
-@media (min-width:840px) and (min-height:500px){.chips:not(#_){flex-wrap:wrap;margin-left:0;margin-right:0;padding-left:0;padding-right:0;overflow:visible;-webkit-mask:none;mask:none}}
-@media (min-width:1200px) and (min-height:500px){
+@media (min-width:840px) and (min-device-height:500px){.chips:not(#_){flex-wrap:wrap;margin-left:0;margin-right:0;padding-left:0;padding-right:0;overflow:visible;-webkit-mask:none;mask:none}}
+@media (min-width:1200px) and (min-device-height:500px){
   :root{--side:200px;--pad:36px}
   .page{max-width:none;margin:0 0 0 var(--side);padding:28px var(--pad) 48px}
   /* the side bar */
@@ -326,15 +326,15 @@ dialog #msg{bottom:auto;top:calc(12px + env(safe-area-inset-top));--rise:-8px}@m
 
   /* a sheet is as large as what's in it: a menu at its button, one question, a form, something to choose from, a detail at the right edge */
   .sheet{max-height:calc(100dvh - 64px);padding:22px 24px 24px;box-shadow:0 18px 60px rgba(20,15,5,.22)}.sheet.full{max-height:none;padding:0}.sheet::backdrop{background:rgba(20,15,5,.34)}
-  .sheet.k-small{width:440px}.sheet.k-form{width:640px}.sheet.k-large{width:min(1080px,100vw - 160px);height:min(820px,100dvh - 64px)}.k-large .x_{position:absolute;top:16px;right:16px;margin:0}.k-large .in>:is(h2,.eye,.lead):not(.sec){padding-right:44px}
+  .sheet.k-small{width:440px}.sheet.k-form,.sheet.k-focus{width:640px}.sheet.k-large{width:min(1080px,100vw - 160px);height:min(820px,100dvh - 64px)}.k-large .x_{position:absolute;top:16px;right:16px;margin:0}.k-large .in>:is(h2,.eye,.lead):not(.sec){padding-right:44px}
   .sheet.k-menu{width:340px;padding:14px 16px;border-radius:18px;box-shadow:0 10px 40px rgba(20,15,5,.2),0 0 0 1px var(--line)}.sheet.k-menu.at{margin:0}.sheet.k-menu::backdrop,.sheet.k-side::backdrop{background:transparent}.k-menu .x_{width:32px;height:32px;margin:-6px -6px 0 4px}.k-menu .x_ .i{width:17px;height:17px}.k-menu h2{font-size:19px;min-height:30px}.k-menu .row{padding:6px 0}.k-menu:not(.at){margin-top:18vh}
   .sheet.k-side{width:440px;height:100dvh;max-height:none;margin:0 0 0 auto;border-radius:24px 0 0 24px;animation-name:side}.sheet.k-side.mid{height:fit-content;max-height:calc(100dvh - 32px);margin-top:16px;border-radius:24px}@keyframes side{from{opacity:0;transform:translateX(24px)}}
   .sheet .foot,.sheet .in>.btns:last-child,.sheet .in>form>.btns:last-child{justify-content:flex-end}.sheet .btns .btn{min-width:110px}.sheet .btns .btn.main{flex:0 1 auto;min-width:160px;order:9}.sheet .btns .btn.text{min-width:0}
   .btn.main{min-width:180px}.row .btn.main{min-width:0}
 }
-@media (min-width:1900px) and (min-height:500px){:root{--pad:48px}h1{font-size:44px}.sheet.k-side{width:480px}.page{padding-top:32px;padding-bottom:56px}}
-@media (min-width:2300px) and (min-height:500px){.sheet.k-side{width:520px}.sheet.k-large{width:1280px;height:min(1000px,100dvh - 80px)}}
-@media (min-width:2700px) and (min-height:500px){.page{max-width:2500px;margin-left:calc(var(--side) + max(0px,(100vw - var(--side) - 2500px)/2))}}
+@media (min-width:1900px) and (min-device-height:500px){:root{--pad:48px}h1{font-size:44px}.sheet.k-side{width:480px}.page{padding-top:32px;padding-bottom:56px}}
+@media (min-width:2300px) and (min-device-height:500px){.sheet.k-side{width:520px}.sheet.k-large{width:1280px;height:min(1000px,100dvh - 80px)}}
+@media (min-width:2700px) and (min-device-height:500px){.page{max-width:2500px;margin-left:calc(var(--side) + max(0px,(100vw - var(--side) - 2500px)/2))}}
 /* what can be clicked says so. (min-width: some phones with a pen say they have a mouse) */
 @media (hover:hover) and (min-width:840px){
   .nav a:not([aria-current]):hover,.nav .again:hover{background:color-mix(in srgb,var(--soft) 50%,transparent)}
@@ -344,18 +344,18 @@ dialog #msg{bottom:auto;top:calc(12px + env(safe-area-inset-top));--rise:-8px}@m
 }
 /* what a tile can do, at the lower right of its picture: while the mouse is on it, or the keyboard */
 .quick{display:none}
-@media (min-width:1200px) and (min-height:500px){
+@media (min-width:1200px) and (min-device-height:500px){
   .cell_{position:relative;min-width:0;container-type:inline-size}.quick{display:flex;gap:6px;position:absolute;z-index:1;right:8px;top:calc(100cqw*var(--tall_,1.25) - 44px);opacity:0;pointer-events:none;transition:opacity .12s}
   .quick button{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:var(--card);color:var(--ink);box-shadow:0 2px 8px rgba(var(--shade),.24)}.quick button .i{width:18px;height:18px}
   .cell_:focus-within>.quick{opacity:1;pointer-events:auto}
   [data-grid] :is(a,button,label){scroll-margin:120px 0 24px}
 }
-@media (hover:hover) and (min-width:1200px) and (min-height:500px){.cell_:hover>.quick{opacity:1;pointer-events:auto}.quick button:hover{background:var(--ink);color:var(--bg)}}
+@media (hover:hover) and (min-width:1200px) and (min-device-height:500px){.cell_:hover>.quick{opacity:1;pointer-events:auto}.quick button:hover{background:var(--ink);color:var(--bg)}}
 /* /DESK */
 /* a computer: what only this app has */
 .turner{display:none}
-@media (min-width:840px) and (min-height:500px){.head .round.before{display:grid}[data-view=feel] .round.before,[data-view=app] .round.before,[data-view=settings] .round.before{display:grid}}
-@media (min-width:1200px) and (min-height:500px){
+@media (min-width:840px) and (min-device-height:500px){.head .round.before{display:grid}[data-view=feel] .round.before,[data-view=app] .round.before,[data-view=settings] .round.before{display:grid}}
+@media (min-width:1200px) and (min-device-height:500px){
   .nav .subs a{font-size:13.8px;padding-right:12px;white-space:nowrap}.nav .subs a>.i{width:15px;height:15px;margin-left:-4px}.nav:has(.subs b) [data-tab=more]>b{display:none}
   .page{padding:calc(28px + env(safe-area-inset-top)) var(--pad) calc(48px + env(safe-area-inset-bottom))}body>#msg{left:var(--side)}[data-view=today]>#msg{left:auto;right:0;width:420px}[data-view=outfits]:has(.pile)>#msg{left:calc(var(--side) + 480px)}
   [data-view=setup] .nav{display:none}[data-view=setup]>#msg{left:0}
@@ -432,7 +432,7 @@ dialog #msg{bottom:auto;top:calc(12px + env(safe-area-inset-top));--rise:-8px}@m
   .sheet:has(.body-form){width:min(860px,100vw - 80px)}.body-form{grid-template-columns:230px minmax(0,1fr)}.body-form [data-id=rows]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px}.body-form .mrow{grid-template-columns:minmax(0,1fr);align-content:start;gap:7px}.body-form .mrow:nth-child(2){border-top:0}.body-form .len{width:100%}.body-form .mrow label small{min-height:0}
   .sheet:has(.cards){width:min(1080px,100vw - 160px)}.k-menu .chips .chip{height:34px}.k-form .form{grid-template-columns:repeat(2,minmax(0,1fr))}.sheet:has([data-id=item-wish]) .form{grid-template-columns:repeat(3,minmax(0,1fr))}.sheet .foot:not(#_){bottom:-24px;margin:12px -24px -24px;padding:12px 24px 18px;border-top:1px solid var(--line)}.k-large .foot:not(#_){border:0;bottom:-3px;margin:0;padding:10px 0 6px}.sheet .foot .btn.main{flex:0 1 auto}.k-large .side_ .foot .btn.main{flex:1}.side_:has([name=occasion]) .sofar .flat{max-width:190px}.k-menu .list{margin-top:4px}.k-menu .row:focus-visible{border-radius:10px}.k-menu .btns .btn[data-close]:not(.main){display:none}.k-menu .form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.k-menu .about .tile{width:44px;height:52px}.k-menu .btns .btn.main{min-width:0;flex:1}.k-menu .btns .btn{min-width:0;padding:0 14px}
 }
-@media (min-width:1600px) and (min-height:500px){
+@media (min-width:1600px) and (min-device-height:500px){
   [data-id=ctools]::before{display:none}
   .two{grid-template-columns:560px minmax(0,1fr) 320px;gap:0 36px}.two>.left{grid-row:1}.two>.rest{grid-column:3;margin:0}.daycard.idle{display:block}
   #tab-piece:not([hidden]){grid-template-columns:minmax(0,520px) minmax(0,1fr) minmax(0,380px);gap:0 28px}#tab-piece>.over.facts_{grid-column:3}#tab-piece>.top{grid-row:auto}#tab-piece .fold[data-id=facts] dl{columns:1}
@@ -442,8 +442,8 @@ dialog #msg{bottom:auto;top:calc(12px + env(safe-area-inset-top));--rise:-8px}@m
   #tab-wish:has([data-id=way0]):not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0 40px;align-content:start}#tab-wish>*{grid-column:1/-1}#tab-wish:has([data-id=way0])>.shelves{grid-column:1;grid-row:7}#tab-wish>.way_{grid-column:2;grid-row:7;margin-top:6px}#tab-wish>.way_ .ways{grid-template-columns:minmax(0,1fr)}
   .halves{grid-template-columns:repeat(3,minmax(0,1fr))}.halves>:nth-child(n){grid-area:auto}
 }
-@media (min-width:1900px) and (min-height:500px){#tab-history:not([hidden]){grid-template-columns:minmax(0,720px) minmax(0,440px) minmax(0,1fr)}.cards3{grid-template-columns:repeat(4,minmax(0,1fr))}.cards3>:last-child{grid-column:span 2}.gallery{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}.wall{grid-template-columns:repeat(auto-fill,minmax(172px,1fr))}#tab-setup{max-width:840px}}
-@media (min-width:2300px) and (min-height:500px){
+@media (min-width:1900px) and (min-device-height:500px){#tab-history:not([hidden]){grid-template-columns:minmax(0,720px) minmax(0,440px) minmax(0,1fr)}.cards3{grid-template-columns:repeat(4,minmax(0,1fr))}.cards3>:last-child{grid-column:span 2}.gallery{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}.wall{grid-template-columns:repeat(auto-fill,minmax(172px,1fr))}#tab-setup{max-width:840px}}
+@media (min-width:2300px) and (min-device-height:500px){
   .two{grid-template-columns:720px minmax(0,1fr) 400px}.two>.left{max-height:1180px}.other .flat,.others.n3 .flat{height:clamp(260px,29svh,430px)}.two .minis{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}.over [data-id=goes] .piece,.over .minis{max-width:none}.over .minis{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.pile .aside{grid-template-columns:minmax(0,1fr) minmax(0,480px)}.pile .aside .list{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.pile .after .minis{grid-template-columns:repeat(2,minmax(0,1fr))}#tab-piece:not([hidden]){grid-template-columns:minmax(0,700px) minmax(0,1fr) minmax(0,460px)}.top,.outfit-top{max-height:1060px}
   #tab-look:not([hidden]),#tab-page:not([hidden]),.outfit{grid-template-columns:minmax(0,800px) minmax(0,1fr) minmax(0,460px)}.near_ .gallery{grid-template-columns:repeat(2,minmax(0,1fr))}
   #tab-history:not([hidden]){grid-template-columns:minmax(0,1fr) minmax(0,1fr) 440px 380px}.cal.before_{display:block;order:-1}#tab-history>:is(.head,h1,.lead,.state,.ctl){order:-2}.cal.before_ .turn{justify-content:center;min-height:44px}
@@ -593,7 +593,7 @@ function sheet(html, closed = () => {}, label = '', kind = '') {
 }
 
 // ---- a computer: the wide window, menus at their button, and the keyboard
-const DESK = typeof matchMedia === 'function' ? matchMedia('(min-width:1200px) and (min-height:500px)') : {matches: false};
+const DESK = typeof matchMedia === 'function' ? matchMedia('(min-width:1200px) and (min-device-height:500px)') : {matches: false};
 let PRESSED = null;   // the button that was pressed last: a menu opens there
 document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('button,a,summary'), d = el && el.dataset; PRESSED = el && {el, keys: !e.detail, at: Date.now()}; if (!el) return;
@@ -1232,7 +1232,7 @@ const hit = (text, q) => (plain(q).match(/size \S+|\S+/g) || []).every(w => text
 function find(list, q){ if (!q.trim()) return list; const l = list.filter(i => hit(words(i), q)); return l.length ? l : list.filter(i => hit(words(i) + plain(i.notes || ''), q)); }
 
 // ---- the parts every page is made of
-const WIDE = matchMedia('(min-width:840px) and (min-height:500px)'), STILL = matchMedia('(prefers-reduced-motion:reduce)'); WIDE.onchange = () => show();   // wide: the tablet and the laptop, tabs at the left
+const WIDE = matchMedia('(min-width:840px) and (min-device-height:500px)'), STILL = matchMedia('(prefers-reduced-motion:reduce)'); WIDE.onchange = () => show();   // wide: the tablet and the laptop, tabs at the left
 const round = (data, name, what, cls = '') => `<button class="round ${cls}" ${data} aria-label="${what}" title="${what}">${icon(name)}</button>`;
 const MOUSE = matchMedia('(hover:hover) and (pointer:fine) and (min-width:840px)'), plus_ = (pane_, what, word = what) => DESK.matches ? `<button class="btn" data-pane="${pane_}">${icon('plus')}${word}</button>` : round(`data-pane="${pane_}"`, 'plus', what);   // MOUSE: a gesture means nothing there, and photos are files
 DESK.onchange = () => show();   // the wide window: from 1200 px on. What's only there is asked with DESK.matches
@@ -1326,7 +1326,7 @@ function redraw(name){
 }
 const shut = name => LIVE.filter(x => !name || x.name.split(' ')[0] === name).reverse().forEach(x => x.d.close());
 function leave(to){ if (!LIVE.length) { location.hash = to; return; } LEAVE = {to, panes: LIVE.map(x => x.name).filter(n => PANES[n.split(' ')[0]])}; LIVE[LIVE.length - 1].d.close(); }
-const PANES = {outfit: a => outfitPane(a), with: a => withPane(+a), day: a => dayPane(a), log: () => logPane(), wash: () => washPane(), wear: a => histPane(a), find: () => findPane(), size: a => sizePane(+a)};   // the ones that open again when they come back
+const PANES = {outfit: a => outfitPane(a), with: a => withPane(+a), day: a => dayPane(a), log: () => logPane(), wash: () => washPane(), wear: a => histPane(a), where: a => wherePane(a), find: () => findPane(), size: a => sizePane(+a)};   // the ones that open again when they come back
 
 // ---- the pages. #closet/18 is a piece, #outfits/looks/30016060 a look; the addresses of before (#looks, #history, ...) keep working, the pushes use them
 const TABS = {today: renderToday, closet: renderCloset, piece: renderPiece, outfits: renderOutfits, outfit: renderOutfit, look: renderLook, page: renderPage, wish: renderWish, more: renderMore, history: renderHistory, review: renderReview, sizes: renderSizes, feel: renderFeel, app: renderApp, new: renderNew, settings: renderSettings, setup: renderSetup};
@@ -2331,10 +2331,16 @@ const month = (m, by) => { const [y, n] = m.split('-').map(Number), d = new Date
 const MON = () => +(sets().week_start === 'mon');
 const mainOf = ids => { const l = ids.map(byId).filter(Boolean), r = l.filter(i => i.rank < 3).sort((a, b) => a.rank - b.rank || (a.warmth || 0) - (b.warmth || 0)); return r[r.length - 1] || l.find(i => i.rank === 3) || l.find(i => i.rank === 4) || l[0]; };   // the outermost top that isn't a jacket
 const SAID = {good: 'Good', warm: 'Too warm', cold: 'Too cold', never: 'Not again'};
+// Where they were on the days they logged something (from the travel app: names only)
+const stopsOn = d => (S.stops || {})[d] || [], stopList = () => { const m = new Map(); for (const [d, l] of Object.entries(S.stops || {})) for (const n of l) { const k = n.toLowerCase(); if (!m.has(k)) m.set(k, {name: n, days: []}); m.get(k).days.push(d); } return [...m.values()].map(x => ({...x, days: x.days.sort().reverse()})).sort((a, b) => b.days[0].localeCompare(a.days[0])); };
+const placesPart = () => { const l = stopList(); return l.length ? `<div data-id="wheres">${sec('Places', 'what you wore there', 'h-where')}<div class="group">${l.slice(0, 40).map(x => `<button class="row" data-wherewore="${esc(x.name)}"><span class="plate">${icon('map-pin')}</span><div>${esc(x.name)}<small>${esc(x.days.length > 1 ? `${x.days.length} times, last ${niceDay(x.days[0])}` : niceDay(x.days[0]))}</small></div>${icon('chevron-right')}</button>`).join('')}</div></div>` : ''; };
+const wherePane = n => pane('where ' + n, () => { const x = stopList().find(x => x.name === n); if (!x) return null; const c = new Map(); for (const d of x.days) for (const i of (dayLog(d) || {}).item_ids || []) c.set(i, (c.get(i) || 0) + 1);
+  const again = [...c].filter(([i, k]) => k > 1 && byId(i)).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([i, k]) => `${nameOf(byId(i))} ${k}×`);
+  return `<h2>${esc(n)}</h2><p class="lead">${esc(again.length ? `Often there: ${again.join(', ')}.` : 'What you wore there.')}</p>${x.days.map(d => `<div data-id="w${d}"><div class="sec small"><span>${esc(niceDay(d))}</span></div><button class="mini wide_" data-dayopen="${d}" aria-label="${esc(niceDay(d))}">${laid((dayLog(d) || {item_ids: []}).item_ids, {cls: 'small'})}</button></div>`).join('')}`; }, 'What you wore there');
 function dayPart(d){   // one day: the outfit, how it was, Edit
   const h = dayLog(d), name = d === tday() ? 'Today' : d === tday(-1) ? 'Yesterday' : fmt(d, {weekday: 'long'}), date = fmt(d, {weekday: 'long', month: 'long', day: 'numeric'}); if (!h || !h.item_ids.length) return `<p class="eye">${date}</p><h2>${d > tday() ? 'Not yet' : 'Nothing logged'}</h2>${d > tday() ? '' : `<div class="btns"><button class="btn main" data-editday="${d}">${icon('plus')}Add this day</button></div>`}`;
   const o = S.outfits.filter(o => !o.idea && o.items.length && o.items.every(y => h.item_ids.includes(y.item_id))).sort((a, b) => b.items.length - a.items.length)[0];
-  return `<p class="eye">${date}</p><h2>${esc(o ? o.name : outfitOf(h.item_ids))}</h2><p class="lead">${esc([has('work') && h.onsite && workDay(), h.low_f != null && h.high_f != null && `${degF(h.low_f)}° to ${degF(h.high_f)}°`].filter(Boolean).join(' · ') || name)}</p>${laid(h.item_ids, {cls: 'in-sheet'})}
+  return `<p class="eye">${date}</p><h2>${esc(o ? o.name : outfitOf(h.item_ids))}</h2><p class="lead">${esc([has('work') && h.onsite && workDay(), h.low_f != null && h.high_f != null && `${degF(h.low_f)}° to ${degF(h.high_f)}°`].filter(Boolean).join(' · ') || name)}</p>${stopsOn(d).length ? `<div class="chips wrap" data-id="stops">${stopsOn(d).map(n => `<button class="chip" data-wherewore="${esc(n)}">${icon('map-pin')}${esc(n)}</button>`).join('')}</div>` : ''}${laid(h.item_ids, {cls: 'in-sheet'})}
     <div class="sec small"><span>How was it?</span></div><div class="chips wrap how-was" role="group" aria-label="How was it?">${Object.entries(SAID).map(([k, t]) => `<button class="chip" data-said="${h.said === k ? '' : k}" data-to="${d}" aria-pressed="${h.said === k}">${t}</button>`).join('')}</div>
     <div class="list">${howRows({item_ids: h.item_ids})}</div><div class="btns">${bookOf().some(x => x.date === d) ? `<a class="btn" href="#outfits/book/${bookOf().find(x => x.date === d).id}">${icon('camera')}Open the page</a>` : `<button class="btn" data-tobook="${d}">${icon('plus')}Put it in my book</button>`}<button class="btn" data-editday="${d}">${icon('pencil')}Edit this day</button></div>`;
 }
@@ -2351,12 +2357,12 @@ function renderHistory(){
   if (DESK.matches) return draw('history', `${bookTop('', `${many(all.length, 'day')} logged`, plus_('addpage', 'Add a page'), `<div class="bar" data-id="bbar">${bookViews('days')}</div>`)}
     <div class="cal" data-id="cal"><div class="turn" data-id="turn">${round('data-hmonth="-1"', 'chevron-left', 'The month before')}<h2>${monthName(m)}</h2><button class="round" data-hmonth="1" aria-label="The month after" title="The month after"${m >= now ? ' disabled' : ''}>${icon('chevron-right')}</button></div><div class="month" data-id="month" data-grid>${dows()}${cells}</div>${all.length ? '' : '<p class="q" data-id="none">Nothing logged yet. Choose “Wear this” on Today, or a day here, and it shows up.</p>'}</div>
     <div class="cal before_" data-id="cal2"><div class="turn"><h2>${monthName(month(m, -1))}</h2></div><div class="month" data-id="month2" data-grid>${dows()}${daysOf(month(m, -1), sel, log)}</div></div>
-    ${sel ? `<div class="aside" data-id="day">${dayPart(sel)}</div>` : ''}<div class="stats" data-id="stats">${sec('Worn most', '', 'h-top')}<div class="chips" data-id="period">${PERIODS.map(([k, t]) => chip('hperiod', k, t, HP === k)).join('')}</div>${numbers}${top.length ? `<div class="opts" data-id="top" data-grid>${top.map(([i, c]) => `<a class="piece" data-id="t${i.id}" data-grows="c${i.id}" href="#closet/${i.id}">${tile(i)}${esc(nameOf(i))}<small>${c}×</small></a>`).join('')}</div>` : ''}</div>`);
+    ${sel ? `<div class="aside" data-id="day">${dayPart(sel)}</div>` : ''}<div class="stats" data-id="stats">${sec('Worn most', '', 'h-top')}<div class="chips" data-id="period">${PERIODS.map(([k, t]) => chip('hperiod', k, t, HP === k)).join('')}</div>${numbers}${top.length ? `<div class="opts" data-id="top" data-grid>${top.map(([i, c]) => `<a class="piece" data-id="t${i.id}" data-grows="c${i.id}" href="#closet/${i.id}">${tile(i)}${esc(nameOf(i))}<small>${c}×</small></a>`).join('')}</div>` : ''}${placesPart()}</div>`);
   draw('history', `${bookTop('', `${many(all.length, 'day')} logged`, plus_('addpage', 'Add a page'))}<div class="bar" data-id="bbar">${bookViews('days')}</div><div class="cal" data-id="cal"><div class="chips" data-id="period">${PERIODS.map(([k, t]) => chip('hperiod', k, t, HP === k)).join('')}</div>
     ${numbers}
     <div class="turn" data-id="turn">${round('data-hmonth="-1"', 'chevron-left', 'The month before')}<h2>${first.toLocaleDateString('en-US', {month: 'long', year: 'numeric'})}</h2><button class="round" data-hmonth="1" aria-label="The month after"${m >= now ? ' disabled' : ''}>${icon('chevron-right')}</button></div>
     <div class="month" data-id="month" data-swipe>${dows()}${cells}</div>${all.length ? '' : '<p class="q" data-id="none">Nothing logged yet. Tap “Wear this” on Today, or a day here, and it shows up.</p>'}
-    ${top.length ? `${sec('Worn most', '', 'h-top')}<div class="opts" data-id="top">${top.map(([i, c]) => `<a class="piece" data-id="t${i.id}" data-grows="c${i.id}" href="#closet/${i.id}">${tile(i)}${esc(nameOf(i))}<small>${c}×</small></a>`).join('')}</div>` : ''}</div>${WIDE.matches && sel ? `<div class="aside" data-id="day">${dayPart(sel)}</div>` : ''}`);
+    ${top.length ? `${sec('Worn most', '', 'h-top')}<div class="opts" data-id="top">${top.map(([i, c]) => `<a class="piece" data-id="t${i.id}" data-grows="c${i.id}" href="#closet/${i.id}">${tile(i)}${esc(nameOf(i))}<small>${c}×</small></a>`).join('')}</div>` : ''}${placesPart()}</div>${WIDE.matches && sel ? `<div class="aside" data-id="day">${dayPart(sel)}</div>` : ''}`);
 }
 
 // ---- order emails: clothes found in them, theirs or not
@@ -2484,6 +2490,15 @@ async function sendBody(f, all, sent){   // (sent in cm, as this page understood
   toast(ks.length > 1 ? `${ks.length} measurements noted` : `${measName(ks[0])} ${!v[ks[0]] ? 'taken off' : back[ks[0]] ? 'changed' : 'added'}`, undo(() => fitPut('PUT', '/api/fit', {body: back})));
 }
 
+// In the Robe app for Android the page has no Bluetooth of its own: the app does it (`Phone`), and this gives it the shape the browser has, as far as the tape needs it
+if (window.Phone && !navigator.bluetooth) { const E = {}, once = (yes, no, ms = 15000) => new Promise((ok, bad) => { const t = setTimeout(() => done(bad, 'TimeoutError'), ms), done = (f, x) => { clearTimeout(t); delete E[yes]; for (const k of no) delete E[k]; f(f === bad ? new DOMException(x, x) : x); }; E[yes] = x => done(ok, x); for (const k of no) E[k] = x => done(bad, x || 'NetworkError'); });
+  const tell = (what, x = {}) => Phone.ask(what, JSON.stringify(x)); let D = null;
+  window.phoneSays = (what, x) => { if (what === 'ble-value' && D?.line) { const b = Uint8Array.from(atob(x), c => c.charCodeAt(0)); D.line.value = new DataView(b.buffer); D.line.dispatchEvent(new Event('characteristicvaluechanged')); return; }
+    if (what === 'ble-gone' && D) { const was = D.gatt.connected; D.gatt.connected = false; E[what]?.(); if (was) D.dispatchEvent(new Event('gattserverdisconnected')); return; } E[what]?.(x); };
+  const make = name => { const d = Object.assign(new EventTarget(), {name, line: null}); let has = []; d.gatt = {connected: false, disconnect(){ tell('ble-off'); }, async connect(){ const w = once('ble-connected', ['ble-gone'], 12000); tell('ble-connect'); has = JSON.parse(await w); d.gatt.connected = true; return d.gatt; },
+      async getPrimaryService(id){ if (!has.includes(id)) throw new DOMException('no', 'NotFoundError'); return {async getCharacteristic(c){ return d.line = Object.assign(new EventTarget(), {value: null, async startNotifications(){ const w = once('ble-listening', ['ble-deaf', 'ble-gone'], 8000); tell('ble-listen', {service: id, characteristic: c}); await w; }}); }}; }}; return d; };
+  Object.defineProperty(navigator, 'bluetooth', {value: {async requestDevice(o){ const w = once('ble-picked', ['ble-no'], 180000); tell('ble-pick', {names: (o.filters || []).map(f => f.name).filter(Boolean)}); return D = make(await w); }}}); }
+if (window.Phone && !navigator.wakeLock) Object.defineProperty(navigator, 'wakeLock', {value: {async request(){ Phone.awake(true); return {async release(){ Phone.awake(false); }}; }}});
 // ---- their Bluetooth tape measure (RENPHO RF-BMF01 and R-Y001). It only talks, about ten times a second, 20 letters each: *09730;00000;0001PM = 97.3 cm, as a loop, moving. There are two kinds: most send cm whatever they show, some send inches while they show inches (*38100 = 38.1 in, seen on an RF-BMF01). The letter at the end is the same for both: a number longer than the tape gives it away, and before that they're asked once which number their tape shows.
 // S instead of P: its check mark was pressed (about four of them for one press). It falls asleep after 10 to 45 seconds and hangs up; its power button wakes it.
 const TAPE_NAMES = ['ES-Tape', 'ES_TAPE', 'R-Y001'], TAPE_ID = '0783b03e-8535-b5a0-7140-a304d2495cb7', TAPE_SAYS = TAPE_ID.slice(0, -1) + '8', TAPE_LONG = 150;   // (cm; as a loop it counts about 2 cm more, for its pin)
@@ -2536,7 +2551,7 @@ const TAPE_SAY = {'loop-off': 'Going around? Hold M on the tape until you see th
 const TAPE_ORDER = ['chest', 'waist', 'low_waist', 'hips', 'thigh', 'neck', 'shoulders', 'arm', 'sleeve', 'inseam', 'foot'];   // (around the body first: the tape is switched over only once)
 const canTape = () => !!navigator.bluetooth, tapeBtn = (words, cls = 'btn') => canTape() ? `<button type="button" class="${cls}" data-pane="tape">${words}</button>` : '';
 let TP = null, AWAKE = null, ALOUD = false; try { ALOUD = localStorage.getItem('tape-aloud') === '1'; } catch {}   // (a browser can refuse to keep anything)
-const aloud = t => { if (!ALOUD || !window.speechSynthesis) return; speechSynthesis.cancel(); speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(t), {lang: 'en-US'})); };
+const aloud = t => { if (ALOUD && window.Phone && !window.speechSynthesis) return Phone.speak(t); if (!ALOUD || !window.speechSynthesis) return; speechSynthesis.cancel(); speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(t), {lang: 'en-US'})); };
 const stayOn = async () => { try { if (TP && !document.hidden && navigator.wakeLock) { const l = await navigator.wakeLock.request('screen'); if (TP) AWAKE = l; else l.release(); } } catch {} };   // (the screen: both hands hold the tape)
 document.addEventListener('visibilitychange', () => { if (TP && !document.hidden) stayOn(); });
 const tapeNum = () => { const m = TP.T.of; return TP.T.cm == null || !m ? '–' : lenOf(TP.T.cm, fitNow().unit, m.key); };
@@ -2562,7 +2577,7 @@ function tapeForm(){
   const {name, hint} = f.measures.find(x => x.key === m.key), tell = T.state === 'asleep' ? 'Your tape fell asleep. Press its power button.' : say || TAPE_SAY[T.hint] || (m.key === 'neck' ? 'Careful here: lay it loosely, never pull it tight.' : `Press ${icon('check')}<span class="sr">the check mark</span> on the tape to save it.`);
   return `<h2 data-id="t-name">${esc(name)}</h2><p class="lead">${esc(hint)}</p><div class="tape-fig" data-id="t-fig">${figureOf(m.key)}</div>
     <p class="tape-now" id="tape-now" data-id="t-now">${tapeNum()}<i>${T.cm == null ? '' : unitOf(f.unit, m.key)}</i></p><p class="tape-say${T.state === 'asleep' || say || T.hint ? ' warn' : ''}" role="status" data-id="t-tell">${tell}</p>
-    <div class="btns" data-id="t-btns"><button class="btn" data-tape="skip">Skip</button>${window.speechSynthesis ? `<button class="btn" data-tape="aloud" aria-pressed="${ALOUD}">${ALOUD ? 'Reading aloud' : 'Read aloud'}</button>` : ''}<button class="btn" data-close>Stop</button></div><p class="q small" data-id="t-count">${T.at + 1} of ${list.length}</p>${done}`;
+    <div class="btns" data-id="t-btns"><button class="btn" data-tape="skip">Skip</button>${window.speechSynthesis || window.Phone ? `<button class="btn" data-tape="aloud" aria-pressed="${ALOUD}">${ALOUD ? 'Reading aloud' : 'Read aloud'}</button>` : ''}<button class="btn" data-close>Stop</button></div><p class="q small" data-id="t-count">${T.at + 1} of ${list.length}</p>${done}`;
 }
 function tapeTap(what, k){
   if (!TP) return; const {T, list} = TP;
@@ -2979,6 +2994,8 @@ async function tap(b){
   // more
   else if (d.hperiod) { HP = d.hperiod; renderHistory(); }
   else if (d.hmonth) turnMonth(+d.hmonth);
+  else if (d.wherewore) wherePane(d.wherewore);
+  else if (d.dayopen) histPane(d.dayopen);
   else if (d.hday) { HD = d.hday; if (WIDE.matches && tabNow() === 'history') show(); else histPane(d.hday); }
   else if (d.rv) { const url = '/api/review/' + d.rv; await api('PUT', url, {action: d.act}); if (d.act === 'undo') toast('Back on the list'); else toast(d.act === 'approve' ? 'Added to your closet' : 'Off the list', undo(() => api('PUT', url, {action: 'undo'}))); }
   else if (d.sizes) { SZ = !!+d.sizes; renderSizes(); }

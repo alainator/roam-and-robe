@@ -18,6 +18,8 @@ services:
       CHROME_URL: ${CHROME_URL:-}
       DAILY_CHECKS: ${DAILY_CHECKS:-40}      # both workers together
       DEALS: ${DEALS:-}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      VISION_MODEL: ${VISION_MODEL:-gemma4:26b}
     volumes:
       - ./worker:/state
       - home_worker_shared:/shared     # whose turn it is in the browser, the checks of today

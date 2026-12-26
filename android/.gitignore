@@ -1,0 +1,6 @@
+.keystore/
+.gradle/
+.gradle-home/
+out/
+build/
+app/build/

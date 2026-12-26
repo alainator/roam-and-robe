@@ -108,6 +108,15 @@ tickets with it; when it's put back with Undo it has a new id: `PUT` each file t
 **For the helper and the jobs (refused through the proxy)**: `GET /api/runner/todo`, `POST /api/runner/file?to=pics|files`, `POST /api/runner/did`, `GET | POST /api/runner/closet`, `GET /api/runner/on-trip`, `POST /api/runner/trips/<id>/home`,
 `POST /api/runner/ideas/dates`.
 
+## Photos and timeline
+**What their photos show** (`finds.py`): `GET /api/finds` {finds [{id, kind: dish | drink | eat | see, name, note, country_iso, city, first, last, times, pic, choices [names], maybe [{name, what, pic, by}]}]}: those without an answer. `GET /api/finds/<id>`: one with its photos (`shots`).
+`POST /api/finds` {answers [{id, yes: true | false | null (take it back), name, city, country_iso, keep}]}: `keep` changes only what it says. At most 1,000 at once. `found` in the state: {open, fresh, taste, places}, only what they said yes to.
+
+**Immich** (`immich.py`): `POST /api/immich` {url, key}: tried first, then kept in `immich.json` (0600) next to the database; the key is in no answer to the page. `POST /api/immich/check` {days: 1 to 60}, `POST /api/immich/ai` {ai: local | claude}, `DELETE /api/immich`. For the worker: `POST /api/runner/photos/next`, `POST /api/runner/photos`.
+
+**Timeline** (`timeline.py`): `POST /api/timeline` {points [[seconds, lat, lon, accuracy in m, still 0 | 1, time zone]]}, at most 2,000 at once; the same second twice is one. `GET /api/timeline?day=2027-03-06`: {days, day, stays [{name, maybe, lat, lon, from, to, minutes, now}], km, line}.
+`POST /api/timeline/name` {lat, lon, name}: what they call a spot ("" takes it away). `DELETE /api/timeline/<day>`, `DELETE /api/timeline`: all of it. Any app that sends points with a sign-in can fill it. For the worker, names only: `GET /api/runner/stops`.
+
 # For anyone
 
 **Money**: every column and field whose name ends in `_usd` keeps its name and holds an amount in `settings.currency`. Nothing is converted. Temperatures are stored in °F and shown as `settings.temp` says; times that the server writes ("6:20 AM") are turned into the 24-hour clock by the page.
@@ -156,5 +165,5 @@ The name of the app comes from APP_NAME: `app_name` in the state, `%APP%` in ind
 - `GET /api/about-them` {text}: word for word what the prompts say about them (person.py, the same file as the worker's).
 - `GET /api/risk/countries`: all countries also without a TravelRisk key.
 
-**For the worker** (key): `POST /api/runner/hello` {claude, browser, push, cutout, comfy, deals, version}, `GET /api/runner/profile`. Params of `ideas`: {type, windows [{start, end, fly_out, fly_back, leave_days}], how_many, where, by, prefs {flights, stays}, this_time, visited, countries, existing, taste}; `type.reach.where` is resolved. `flights`: prefs. `hotels`: prefs, adults, children, notes, domestic.
+**For the worker** (key): `POST /api/runner/hello` {claude, browser, push, cutout, comfy, deals, vision, version}, `GET /api/runner/profile`. Params of `ideas`: {type, windows [{start, end, fly_out, fly_back, leave_days}], how_many, where, by, prefs {flights, stays}, this_time, visited, countries, existing, taste}; `type.reach.where` is resolved. `flights`: prefs. `hotels`: prefs, adults, children, notes, domestic.
 `brief`, `prep`: domestic. `points`: from, program, card, portal_cash, portal_points.

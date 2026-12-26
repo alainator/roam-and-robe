@@ -245,7 +245,12 @@ def hourly(now: dt.datetime | None = None) -> None:
     try:
         trip = call("travel", "/api/runner/on-trip") if installed("travel") else {}
         if not DRY:
-            app("/api/runner/away", trip if trip.get("trip") else {})
+            app("/api/runner/away", trip if trip.get("trip") else {k: trip[k] for k in ("here",) if trip.get(k)})
+            if trip:
+                try:
+                    app("/api/runner/stops", call("travel", "/api/runner/stops"))
+                except Exception as e:      # (one of the two is older than this)
+                    log("wardrobe hourly: no places of the days:", type(e).__name__)
     except Exception as e:
         log("wardrobe hourly: going on with what's known:", why(e))
     here = now.astimezone(zone((trip if trip is not None else state().get("away") or {}).get("tz")))

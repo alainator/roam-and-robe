@@ -29,7 +29,7 @@ h1{font-size:30px}h2{font-size:23px}h3{font-size:19px}.price{font:400 42px/1 var
 .nav a{flex:1;min-width:0;text-align:center;font-size:11.5px;color:var(--q);text-decoration:none;position:relative}.nav a span{display:grid;place-items:center;width:54px;height:30px;margin:0 auto 2px;border-radius:15px}
 .nav a[aria-current]{color:var(--ink);font-weight:600}.nav a[aria-current] span{background:var(--soft);color:var(--ac)}
 .nav b{position:absolute;left:calc(50% + 6px);top:0;min-width:17px;height:17px;padding:0 5px;border-radius:9px;background:var(--warn);color:var(--bg);font-size:11px;line-height:17px}   /* something waits there */
-@media (min-width:840px) and (min-height:500px){.page{padding:26px 34px 40px;max-width:1240px;margin:0 auto 0 92px}h1{font-size:38px}h2{font-size:28px}
+@media (min-width:840px) and (min-device-height:500px){.page{padding:26px 34px 40px;max-width:1240px;margin:0 auto 0 92px}h1{font-size:38px}h2{font-size:28px}
   .nav{right:auto;top:0;width:92px;height:auto;flex-direction:column;gap:14px;padding:26px 6px;border:0;border-right:1px solid var(--line)}.nav a{flex:none}}
 
 /* a group of rows, thin lines inside, none around */
@@ -86,7 +86,7 @@ h1{font-size:30px}h2{font-size:23px}h3{font-size:19px}.price{font:400 42px/1 var
 @keyframes up{from{transform:translateY(100%)}}
 @media (min-width:840px){.sheet{width:560px;margin:auto;border-radius:24px;padding-bottom:24px;animation-name:in}.sheet .grab{display:none}@keyframes in{from{opacity:0;transform:translateY(14px)}}}
 .toast{position:fixed;z-index:9;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:14px;width:max-content;max-width:calc(100% - 28px);padding:11px 16px;border-radius:23px;background:var(--ink);color:var(--bg);font-size:14px}.toast button{min-height:40px;margin:-9px -8px -9px 0;padding:0 8px;border:0;background:none;font-weight:600;text-decoration:underline;text-underline-offset:3px}
-@media (min-width:840px) and (min-height:500px){.toast{bottom:26px}}
+@media (min-width:840px) and (min-device-height:500px){.toast{bottom:26px}}
 
 /* a pile of cards, deck() */
 .deck{position:relative;display:grid;touch-action:pan-y;user-select:none;-webkit-user-select:none}.deck>*{grid-area:1/1;border-radius:22px;background:var(--card);will-change:transform}.deck>.gone{transition:transform .28s ease-out,opacity .28s;opacity:0}.deck>.back{transition:transform .24s ease-out}
