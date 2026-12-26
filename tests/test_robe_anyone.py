@@ -251,7 +251,8 @@ class Before(Base):
         tables = [r[0] for r in old.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]; cols = {t: [r[1] for r in old.execute(f"PRAGMA table_info({t})")] for t in tables}
         rows = lambda c: {t: c.execute(f"SELECT {', '.join(cols[t])} FROM {t} ORDER BY rowid").fetchall() for t in tables if t != "prefs"}; was, seq = rows(old), old.execute("SELECT name, seq FROM sqlite_sequence ORDER BY name").fetchall(); old.close(); self.assertGreater(len(was["items"]), 8)
         with mock.patch.object(W, "DB_PATH", f), mock.patch.object(W, "IMG_DIR", Path(d, "images")):
-            W.init(); W.init(); now = sqlite3.connect(f); self.assertEqual(rows(now), was); got = dict(now.execute("SELECT name, seq FROM sqlite_sequence")); self.assertEqual({k: got[k] for k, _ in seq}, dict(seq)); now.close()
+            W.init(); W.init(); now = sqlite3.connect(f); was["day_plans"] = [tuple({"nice": "4", "casual": "2"}.get(x, x) for x in r) for r in was["day_plans"]]   # (how dressy has five levels now)
+            self.assertEqual(rows(now), was); got = dict(now.execute("SELECT name, seq FROM sqlite_sequence")); self.assertEqual({k: got[k] for k, _ in seq}, dict(seq)); now.close()
             s = W.state(); self.assertEqual((s["settings"]["setup_done"], s["settings"]["home"], s["settings"]["runs"]), (True, None, "normal"), "nobody is welcomed twice; the rest is neutral"); self.assertEqual(({i["work"] for i in s["items"]}, {i["no_rain"] for i in s["items"]}), ({0}, {0}))
             self.assertEqual((len(s["items"]), [o["name"] for o in s["outfits"]], s["removed"][0]["name"], len(s["history"]), s["history"][-1]["said"], len(s["review"]), s["no_pairs"], s["size_profile"]["rule_hem"]), (9, ["Saturday market", "A new idea"], "Skipped one", 2, "warm", 1, [[2, 4]], "Just touching the shoe")); W.today()
             with W.change() as c:

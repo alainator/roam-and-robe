@@ -137,7 +137,7 @@ TEXT = ["brand", "name", "retailer", "product_id", "color_code", "color_name", "
 MOST_MONEY = 1_000_000_000   # (a coat costs 300 dollars, or 7,500,000 dong)
 NUM = {"weight_gsm": (0, 2000), "warmth": (1, 5), "formality": (1, 5), "price": (0, MOST_MONEY), "priority": (0, 9999),
        "target_price": (0, MOST_MONEY), "wears": (0, 60), "work": (0, 2)}
-LABELS = {"weight_gsm": "Weight", "warmth": "Warmth", "formality": "Formality", "price": "Price", "priority": "Priority", "target_price": "The price to tell you at", "wears": "Wears until the wash", "work": "Work days", "nick": "The name on the tile",
+LABELS = {"weight_gsm": "Weight", "warmth": "Warmth", "formality": "How dressy", "price": "Price", "priority": "Priority", "target_price": "The price to tell you at", "wears": "Wears until the wash", "work": "Work days", "nick": "The name on the tile",
           "subcategory": "The type", "layer_role": "The layer", "min_temp_c": "The lowest temperature", "max_temp_c": "The highest temperature", "max_price": "The most to pay", "care_notes": "Care notes", "url": "The link"}
 FACTS = {"type": "subcategory", "warmth": "warmth", "layer": "layer_role", "formality": "formality", "size": "size", "fits": "fits"}   # what the picks go by (and the size and how it fits, asked for once)
 
@@ -191,7 +191,7 @@ CREATE TABLE IF NOT EXISTS book (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT
 CREATE TABLE IF NOT EXISTS sites (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS work_at (date TEXT PRIMARY KEY, site INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS wishes_off (id INTEGER PRIMARY KEY, data TEXT NOT NULL, shelf INTEGER, priority REAL, at TEXT NOT NULL DEFAULT (datetime('now')));
-CREATE TABLE IF NOT EXISTS day_plans (date TEXT PRIMARY KEY, name TEXT NOT NULL, dress TEXT NOT NULL DEFAULT 'nice');
+CREATE TABLE IF NOT EXISTS day_plans (date TEXT PRIMARY KEY, name TEXT NOT NULL, dress TEXT NOT NULL DEFAULT '4');   -- 1 to 5, see DRESS
 CREATE TABLE IF NOT EXISTS daily_picks (date TEXT NOT NULL, slot INTEGER NOT NULL, data TEXT NOT NULL,
   created TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (date, slot));
 CREATE TABLE IF NOT EXISTS forecast (id INTEGER PRIMARY KEY CHECK(id = 1), at REAL NOT NULL, data TEXT NOT NULL);
@@ -498,6 +498,7 @@ def init() -> None:
                 return False
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {spec}")
             return True
+        c.execute("UPDATE day_plans SET dress=CASE dress WHEN 'casual' THEN '2' ELSE '4' END WHERE dress IN ('casual', 'nice')")   # (there were only these two)
         add("items", "watch", "INTEGER NOT NULL DEFAULT 1")      # wishlist price watch on/off
         c.execute("BEGIN")   # (the lists are filled only once, so both or neither)
         if add("items", "shelf", "INTEGER"):                     # the list a wish is on, see wish_lists(); NULL, or one that's gone: the last one
@@ -1868,7 +1869,7 @@ def state(before: str = "9999") -> dict:
             used[n_] = d_
         sites = sorted((dict(r) for r in c.execute("SELECT id, name, lat, lon, removed FROM sites")), key=lambda x: (used.get(x["id"], ""), x["id"]), reverse=True)   # (the last one first)
         own, pages = own_looks(c), the_book(c, hist, {i["id"] for i in items})
-        plans = [dict(r) for r in c.execute("SELECT * FROM day_plans WHERE date >= ? ORDER BY date", (here["day"],))]
+        plans = [dict(r) | {"dress": dress_level(r["dress"])} for r in c.execute("SELECT * FROM day_plans WHERE date >= ? ORDER BY date", (here["day"],))]
         more = {"settings": json.loads(json.dumps(SET)), "features": can, "partner": gate.partner(), "drafts": drafts(c), "colors": list(COLORS), "packs": packs(), "flat": K.FLAT, "no_pairs": [list(r) for r in c.execute("SELECT a, b FROM not_together ORDER BY at, a, b")], "feel": feel(c), "sizes_learned": K.sizes(items, dt.date.today().isoformat()), "away": trip_now(c, here)}
         more |= {"wish_lists": lists, "wish_last": used_last(line, [x["id"] for x in lists]), "wishes_off": removed_wishes(c, stands)}
     try:
@@ -2444,7 +2445,7 @@ def running_low(s: dict, day: str) -> list:
     kinds = [("tee", "tees", lambda i: K.type_of(i) in ("tee", "long-sleeve tee"))]
     if any(d in soon for d in s["onsite_days"]):
         kinds.insert(0, ("work top", "work tops", lambda i: i["category"] == "top" and K.only_work(i)))
-    if any(p["date"] in soon for p in s["day_plans"]):
+    if any(p["date"] in soon and dress_level(p["dress"]) > 2 for p in s["day_plans"]):
         kinds.insert(0, ("dress shirt", "dress shirts", lambda i: K.type_of(i) == "shirt" and (i["formality"] or 0) >= 3))
     out = []
     for one, many, is_ in [*kinds, ("pair of socks", "pairs of socks", lambda i: K.type_of(i) == "socks")]:
@@ -2609,22 +2610,36 @@ def swap_day(day: str) -> tuple:
     return day, ahead
 
 
-def may_stand_in(i: dict, how: str, base: bool) -> bool:
-    """Whether a piece is dressed right for the day. how: "work" (onsite), "nice" or "casual" (plans), "" any other day: then everything but what's only for work."""
+DRESS = ("", "very casual", "casual", "smart casual", "semi-formal", "formal")   # one scale for pieces, looks and plans; the page has the same words (DRESS there)
+
+
+def dress_level(v, usual: int = 4) -> int:
+    """1 to 5. A phone that waited may still send the two words of before: nice, casual."""
+    v = {"nice": 4, "casual": 2, "": usual, None: usual}.get(v, v)
+    if isinstance(v, bool) or not re.fullmatch("[1-5]", str(v)):
+        raise ValueError("How dressy: from very casual (1) to formal (5).")
+    return int(v)
+
+
+def may_stand_in(i: dict, how, base: bool) -> bool:
+    """Whether a piece is dressed right for the day. how: "work" (onsite), 1 to 5 (plans, see DRESS), "" any other day: then everything but what's only for work."""
     k, f, cat = i["kind"], i["formality"] or 2, i["category"]
-    if not how:
+    if not how or how in (1, 2):
         return not K.only_work(i)
+    smart = how == 3
     if how == "work" and i["work"]:
         return True
     if cat == "top" and base:
-        return k in ("shirt", "blouse") and f >= 3 or how == "casual" and k == "polo" and not K.only_work(i)
-    return {"top": k in ("sweater", "cardigan") and (f >= 3 or how == "casual"), "dress": f >= (2 if how == "casual" else 3), "bottom": k in ("trousers", "chinos", "skirt") and f >= (2 if how == "casual" else 3) or how == "casual" and k == "jeans" and f >= 2,
-            "shoes": f >= 2 and k != "sneakers" if how == "nice" else f >= 3 or how == "casual" and f >= 2 and k != "sneakers", "outer": "denim" not in i["name"].lower()}.get(cat, True)
+        return k in ("shirt", "blouse") and f >= 3 or smart and k == "polo" and not K.only_work(i)
+    return {"top": k in ("sweater", "cardigan") and (f >= 3 or smart), "dress": f >= (2 if smart else 3), "bottom": k in ("trousers", "chinos", "skirt") and f >= (2 if smart else 3) or smart and k == "jeans" and f >= 2,
+            "shoes": f >= (3 if how in ("work", 5) else 2) and (k != "sneakers" or smart and f >= 3 or how == "work"), "outer": "denim" not in i["name"].lower()}.get(cat, True)
 
 
-def day_kind(s: dict, day: str) -> str:
+def day_kind(s: dict, day: str):
+    """How to dress that day: 1 to 5 for plans (on a work day at least smart casual), "work", or ""."""
     plan = next((p for p in s["day_plans"] if p["date"] == day), None)
-    return ("casual" if plan["dress"] == "casual" else "nice") if plan else "work" if day in s["onsite_days"] else ""
+    work = day in s["onsite_days"]
+    return max(dress_level(plan["dress"]), 3 * work) if plan else "work" if work else ""
 
 
 def closet_for(s: dict, day: str, ids: list) -> tuple:
@@ -2657,8 +2672,8 @@ def stand_ins(ids: list, out: int, day: str = "") -> dict:
     old, how, wear = clo.by[out], day_kind(s, day), [clo.by[i] for i in ids]
     rest, tops = [i for i in wear if i is not old and _visible(i)], [i for i in wear if i["category"] == "top"]
     base = bool(tops) and old is tops[0] and not any(i["category"] == "dress" for i in wear)
-    if how == "casual" and tops and not may_stand_in(tops[0], how, True):
-        how = ""   # (an everyday outfit for a day among friends: a tee can take the place of a tee)
+    if how == 3 and tops and not may_stand_in(tops[0], how, True):
+        how = ""   # (an everyday outfit, while their shirts are in the wash: a tee can take the place of a tee)
     same = (lambda i: ("base" if base else "mid") in _layer(i)) if old["category"] == "top" else (lambda i: i["kind"] == old["kind"]) if old["category"] == "accessory" else (lambda i: True)
     bold, was = color_check([i for i in wear if _visible(i)])[0] != "ok", clo.fits([i for i in wear if _visible(i)], look=True)[0]
     range_ = lambda v: K.temps([clo.kp[x["id"]] for x in v if x["id"] in clo.kp])
@@ -2746,7 +2761,7 @@ def swap_piece(b: dict) -> dict:
     shuffle, ids = whole(b.get("shuffle") or 0), [whole(x) for x in b["ids"]]
     s = closet_on(state(before=day), day, ahead)
     how = day_kind(s, day)
-    slot = shuffle + (PLAN if how in ("nice", "casual") else WORK if how == "work" else 0) + shelf(s, day)
+    slot = shuffle + (WORK if how == "work" else PLAN if how else 0) + shelf(s, day)
     if not b.get("undo"):
         out, new = whole(b["out"]), whole(b["in"])
         if out not in ids:
@@ -2809,7 +2824,7 @@ def retold(clo: Closet, s: dict, ids: list) -> dict:
     tops, by = [i for i in pcs if i["category"] == "top"], lambda cat: next((i for i in pcs if i["category"] == cat), None)
     plan, own = next(x for x in s["day_plans"] if x["date"] == clo.day), [i for i in s["items"] if at_hand(i)]
     work = office_shoes(own)
-    return _plan_text(own, tops[0], tops[1] if tops[1:] else None, by("outer"), by("bottom"), by("shoes"), (0, None), plan["name"], plan["dress"] != "casual", clo.day in s["onsite_days"], is_rain(clo.d), clo.d["high_f"], clo.d["low_f"], work,
+    return _plan_text(own, tops[0], tops[1] if tops[1:] else None, by("outer"), by("bottom"), by("shoes"), (0, None), plan["name"], dress_level(plan["dress"]) > 3, clo.day in s["onsite_days"], is_rain(clo.d), clo.d["high_f"], clo.d["low_f"], work,
                       no_shirt(s), sorted((i for i in pcs if i["category"] == "accessory"), key=lambda i: i["subcategory"]))
 
 
@@ -2884,7 +2899,7 @@ def own_facts(b: dict, was: dict) -> dict:
         if u and not re.match(r"https?://[^\s/]+", u, re.I):
             raise ValueError("The link has to begin with https://")
         d["url"] = u
-    for k, what in (("warmth", "The weather"), ("dressy", "How dressed up")):
+    for k, what in (("warmth", "The weather"), ("dressy", "How dressy")):
         if b.get(k) not in (None, ""):
             d[k] = int(num(b[k], 1, 5, what))
     if "pieces" in b:
@@ -3916,7 +3931,8 @@ def work_drawn(clo: Closet, r: dict, s: dict, shuffle: int, n: int = 3) -> list:
 
 # ---- A day with plans ("Dinner at Nico's"), often right after work: one outfit from the morning to the end of the evening. Work asks for business casual, so the
 # evening decides: a dress shirt or a blouse instead of a work polo, the good sweater when it's cool, dress pants or a skirt, good shoes, belt and socks to match; or
-# a dress (dressed_up). What they saved for that place (or for dinners) leads.
+# a dress (dressed_up). What they saved for that place (or for dinners) leads. How dressy the plans are goes from 1 to 5 (DRESS): 1 and 2 get everyday clothes of that
+# level (easy_going), 3 a collar with jeans or chinos, 4 the good shoes and dress pants, 5 the most formal they have, with a blazer when there is one.
 def _color(i: dict) -> str:
     """The color as people say it (some brands have names of their own for it)."""
     c = re.split(r"[(,]", i["color_name"] or "")[0].strip().lower()
@@ -3974,13 +3990,25 @@ def no_shirt(s: dict) -> str | None:
     return next((say for how, say in (("dirty", "in the wash"), ("home", "at home"), ("away", "away")) if any(i["laundry"] == how for i in v)), "")
 
 
-def dressed_up(clo: Closet, s: dict, nice: bool) -> dict:
+def easy_going(p: dict, level: int) -> dict:
+    """The pool of a day, cut down to very casual (1) or casual (2): the outfits nearest to that level, piece by piece, however plain the closet is. A coat doesn't count."""
+    off = lambda c: [abs((i["formality"] or 2) - level) for i in c["pcs"] if i["category"] != "outer"] or [0]
+    fine = [c for c in p["cands"] if not c["bold"]] or p["cands"]
+    fine = [c for c in fine if level < 2 or not any(i["kind"] == "sweatpants" for i in c["pcs"])] or fine
+    far = lambda c: sum(off(c)) / len(off(c)) + (max(off(c)) > 1)      # (one piece that's two levels off spoils it)
+    ranked = sorted(fine, key=far)
+    near = far(ranked[min(len(ranked), 12) - 1]) if ranked else 0      # enough of them for a few sets
+    return p | {"cands": [c for c in fine if far(c) <= near]}
+
+
+def dressed_up(clo: Closet, s: dict, level: int) -> dict:
     """The pool of a day, cut down to what's right for plans: with a dress that's dressy enough (`one`), and else the dressiest of what's there."""
     p = todays_pool(clo, roles(clo), s)
     f = lambda c: sum(i["formality"] or 2 for i in c["pcs"]) / len(c["pcs"])
     fine = [c for c in p["cands"] if not c["bold"]] or p["cands"]
-    top = max(map(f, fine), default=0)
-    one = [c for c in fine if any(i["category"] == "dress" and (i["formality"] or 2) >= (3 if nice else 1) for i in c["pcs"])]
+    nice, top = level > 3, max(map(f, fine), default=0)
+    with_one = lambda least: [c for c in fine if any(i["category"] == "dress" and (i["formality"] or 2) >= least for i in c["pcs"])]
+    one = level == 5 and with_one(4) or with_one(3 if nice else 1)
     return p | {"cands": [c for c in fine if f(c) >= top - (.4 if nice else 2)], "one": sorted(one, key=lambda c: c["vis"]) if not nice else [c for c in one if f(c) >= max(map(f, one)) - .5]}
 
 
@@ -3992,7 +4020,8 @@ def among_friends(x: dict, by: dict) -> dict:
 def plan_picks(d0: dict, s: dict, plan: dict, onsite: bool, day: str, shuffle: int = 0, n: int = 3) -> list:
     import random
     own = [i for i in s["items"] if i["status"] == "owned" and i["laundry"] == "clean" and not i.get("keep_out")]
-    by, nice, place = {i["id"]: i for i in s["items"]}, plan["dress"] != "casual", plan["name"]
+    by, level, place = {i["id"]: i for i in s["items"]}, max(dress_level(plan["dress"]), 3 * onsite), plan["name"]
+    nice = level > 3
     no, never = [set(x) for x in s.get("no_pairs") or []], {tuple(v) for v in (s.get("taste") or {}).get("skipped_sets") or []}
     hi, lo = d0.get("high_f") or 65, d0.get("low_f") or 50
     wet = (d0.get("rain_pct") or 0) >= 50   # (dry wind doesn't hurt good shoes)
@@ -4001,18 +4030,26 @@ def plan_picks(d0: dict, s: dict, plan: dict, onsite: bool, day: str, shuffle: i
     shirts, polos = [i for i in sub("shirt", "blouse") if f(i) >= 3 and (onsite or not K.only_work(i))], [i for i in sub("polo") if onsite or not K.only_work(i)]
     tops = shirts or [i for i in polos if _fam(i)[0] in ("light", "gray", "navy", "dark", "lightblue")] or polos
     pants = [i for i in sub("trousers", "skirt") if f(i) >= 3] or sub("trousers", "skirt")
-    if not nice and not onsite and not wet:
-        pants += [i for i in sub("jeans") if f(i) >= 2]
+    if not nice:   # (smart casual)
+        pants += [i for i in sub("chinos", "corduroys") if f(i) >= (3 if onsite else 2)] + [i for i in sub("jeans") if f(i) >= 2 and not onsite and not wet]
+        pants = [i for i in pants if f(i) < 4] or pants
     work = office_shoes(own)
-    shoes = [i for i in own if i["category"] == "shoes" and f(i) >= 4] if nice else [i for i in work if f(i) < 4] or work
+    shoes = [i for i in own if i["category"] == "shoes" and f(i) >= 4] if nice else [i for i in work if f(i) < 4] \
+        or [i for i in own if i["category"] == "shoes" and 2 <= f(i) < 4 and not onsite and i["subcategory"] not in ("sneakers", "sandals", "riding shoes")] or work
     if wet:   # leather soles don't like rain; the chukkas do, and they're good enough for a nice place
         shoes = [i for i in work if rainproof(i) and (f(i) >= 2 or not nice)] or shoes
+    if level == 5:   # the most formal they have of each
+        top_of = lambda l: [i for i in l if f(i) >= max(map(f, l))]
+        tops, pants, shoes = (top_of(l) for l in (tops, pants, shoes))
     knits = [] if hi >= 72 else [i for i in sub("sweater") if f(i) >= 3] or (sub("sweater") if hi < 55 else [])   # the thick one only when it's cold
     outs = [i for i in own if i["category"] == "outer" and "denim" not in i["name"].lower()] if hi < 62 or wet or lo < 50 and not knits else []   # one layer from 62°F
     if wet:
         outs = [i for i in outs if rainproof(i)] or [i for i in outs if "down" not in i["name"].lower()] or outs
     elif hi < 45:
         outs = [i for i in outs if (i["warmth"] or 0) >= 4] or outs
+    blazers = [i for i in own if K.type_of(i) == "blazer"]
+    if nice and blazers and not wet and 45 <= hi < (95 if level == 5 else 80):   # (it stays on inside; in the cold a coat matters more)
+        outs, knits = blazers, [] if level == 5 or hi >= 60 else knits
     if not tops and nice and not onsite:
         tops, knits = knits, []   # a good sweater over a plain tee, unless it's too hot for one
     if not tops or not pants or not (shoes or work):
@@ -4025,7 +4062,7 @@ def plan_picks(d0: dict, s: dict, plan: dict, onsite: bool, day: str, shuffle: i
         ids = {x["item_id"] for x in o["items"] if x["item_id"] in by and _visible(by[x["item_id"]])}
         dressy = any(by[i]["category"] == "shoes" and f(by[i]) >= 4 for i in ids)
         named = bool(names) and has(o, *names)
-        fit = 1.0 if named else 0.6 if has(o, "dinner", "steakhouse", "business casual") and (nice or not dressy) and "travel" not in (o["occasion"] or "").lower() else 0
+        fit = 1.0 if named else 0.6 if has(o, "dinner", "steakhouse", "business casual", "semi-formal") and (nice or not dressy) and "travel" not in (o["occasion"] or "").lower() else 0
         if fit and ids:
             saved.append((fit * (0.7 if o.get("idea") else 1), o | {"named": named}, ids))
     tst = s.get("taste") or {"pairs": {}}
@@ -4089,7 +4126,7 @@ def _plan_text(own, t, m, o, pa, sh, lead, place, nice, onsite, wet, hi, lo, wor
     then = f"For {first} {place[len(first):].strip()}".strip() if first in ("dinner", "lunch", "drinks", "brunch") else "In the evening"
     when = first if first in ("lunch", "brunch") else "the evening"
     whole = {x["id"] for x in (t, m, pa, sh) if x} <= theirs
-    dressed = f"{'a blouse' if t['subcategory'] == 'blouse' else 'a collar'}, {'a skirt' if pa['subcategory'] == 'skirt' else 'dark jeans' if pa['subcategory'] != 'trousers' else 'dress pants' if (pa['formality'] or 0) >= 3 else 'pants'} and {S(sh)}"
+    dressed = f"{'a blouse' if t['subcategory'] == 'blouse' else 'a collar'}, {'a skirt' if pa['subcategory'] == 'skirt' else 'dark jeans' if pa['subcategory'] == 'jeans' else pa['subcategory'] if pa['subcategory'] != 'trousers' else 'dress pants' if (pa['formality'] or 0) >= 3 else 'pants'} and {S(sh)}"
     if whole:
         name = f"\u201c{outfit['name']}\u201d"
         less = " without the sweater" if not m and any(x["subcategory"] == "sweater" and x["id"] in theirs for x in own) else ""
@@ -4122,7 +4159,8 @@ def _plan_text(own, t, m, o, pa, sh, lead, place, nice, onsite, wet, hi, lo, wor
         wear.append("Sleeves rolled twice if it's hot.")
     if wet:
         wear.append(f"Rain: the {S(sh)} can take it." + (" Bring the dress shoes and change before you go in." if nice and (sh["formality"] or 0) < 4 else "") if rainproof(sh) else "Rain: these shoes don't like it. Take an umbrella and mind the puddles.")
-    layers = (["First: a plain tee", f"Then: {S(t)}"] if bare else [f"First: {S(t)}"]) + ([f"Then: {S(m)}"] if m else []) + ([f"Jacket: {S(o)} for the trip there and back" + (f" ({D.deg(lo)}°{SET['temp']} early)." if lo < 50 else ".")] if o else [])
+    blazer = bool(o) and K.type_of(o) == "blazer"
+    layers = (["First: a plain tee", f"Then: {S(t)}"] if bare else [f"First: {S(t)}"]) + ([f"Then: {S(m)}"] if m else []) + ([f"Over it: {S(o)}. It stays on." if blazer else f"Jacket: {S(o)} for the trip there and back" + (f" ({D.deg(lo)}°{SET['temp']} early)." if lo < 50 else ".")] if o else [])
     quiet = list(dict.fromkeys(C(x) for x in (t, m, pa) if x and C(x)))   # (nobody noted a color for some)
     colors = f"{cap(', '.join(quiet[:-1]))} and {quiet[-1]} are quiet colors that go together." if len(quiet) > 1 else ""
     if socks and belt and (sh["formality"] or 0) >= 4 and _fam(belt)[0] == _fam(sh)[0]:
@@ -4133,18 +4171,18 @@ def _plan_text(own, t, m, o, pa, sh, lead, place, nice, onsite, wet, hi, lo, wor
     tip = f"If the job gets messy, work in the {S(other)} and keep the {C(sh)} shoes for {when}." if onsite and nice and other and not wet else ""
     pcs = [x for x in (t, m, o, pa, *extra, sh) if x]
     shoe = f"{C(sh)} shoes" if (sh["formality"] or 0) >= 4 and sh["subcategory"] != "heels" else S(sh)
-    line = cap(S(t)) + (f", {C(m)} sweater" if m else "") + f", {C(pa)} {'pants' if pa['subcategory'] == 'trousers' else pa['subcategory']}, {shoe}"
+    line = cap(S(t)) + (f", {C(m)} sweater" if m else "") + (f", {S(o)}" if blazer else "") + f", {C(pa)} {'pants' if pa['subcategory'] == 'trousers' else pa['subcategory']}, {shoe}"
     say = lambda x: cap(" ".join(x.split()))   # (where a color is missing)
     return {"name": say(line), "item_ids": [x["id"] for x in pcs], "work": onsite, "plan": True, "note": "", "why": say(why), "hybrid": False, "auto": True,
             "influence": f"Work and {when.replace('the ', '')} in one" if onsite else f"For {when}", "wear": [say(x) for x in wear], "layers": [say(x) for x in layers], "colors": say(colors), "tip": say(tip),
-            "jacket": say(S(o)) if o else "", "logo": logo}
+            "jacket": say(S(o)) if o and not blazer else "", "logo": logo}
 
 
 def set_plan(c, b: dict) -> None:
-    """{date, name, dress: nice | casual}: what's on that day ("Dinner at Nico's"); {date, remove: true} takes it away."""
+    """{date, name, dress: 1 to 5}: what's on that day ("Dinner at Nico's"); {date, remove: true} takes it away."""
     if not b.get("date"):
         raise ValueError("Pick a day.")
-    d, name, dress = any_day(b.get("date")), " ".join(str(b.get("name") or "").split())[:80], "casual" if b.get("dress") == "casual" else "nice"
+    d, name, dress = any_day(b.get("date")), " ".join(str(b.get("name") or "").split())[:80], dress_level(b.get("dress"))
     if d < dt.date.today().isoformat():
         raise ValueError("That day has passed.")
     was = c.execute("SELECT name, dress FROM day_plans WHERE date=?", (d,)).fetchone()
@@ -4153,7 +4191,7 @@ def set_plan(c, b: dict) -> None:
     if was and name and name.lower() in was["name"].lower():
         name = was["name"]
     elif was and name:   # two things on one day: the dressier one decides
-        name, dress = f"{was['name']}, then {_within(name)}"[:120], "nice" if "nice" in (dress, was["dress"]) else "casual"
+        name, dress = f"{was['name']}, then {_within(name)}"[:120], max(dress, dress_level(was["dress"]))
     c.execute("DELETE FROM day_plans WHERE date=?", (d,))
     c.execute("DELETE FROM daily_picks WHERE date=? AND slot % ? >= ?", (d, WORK, PLAN))
     if not b.get("remove"):
@@ -4191,14 +4229,16 @@ def plan_day(w: dict, s: dict, day: dt.date, shuffle: int = 0, keep: bool = True
     ok = {i["id"] for i in s["items"] if at_hand(i) and not i["keep_out"]}
     shirts = sorted(i["id"] for i in s["items"] if i["id"] in ok and i["subcategory"] in ("shirt", "blouse") and (i["formality"] or 0) >= 3)
     dresses = any(i["id"] in ok and i["category"] == "dress" for i in s["items"])
-    kind = [plan["name"], plan["dress"], onsite, (d.get("rain_pct") or 0) >= 50, hi >= 72, hi >= 62, hi < 55, hi < 45, lo < 50, bool(shirts)]
+    level = max(dress_level(plan["dress"]), 3 * onsite)
+    easy = level < 3   # everyday clothes, only of that level
+    kind = [plan["name"], level, onsite, (d.get("rain_pct") or 0) >= 50, hi >= 72, hi >= 62, hi < 55, hi < 45, lo < 50, bool(shirts)]
     base, clo = PLAN + shelf(s, iso), Closet(d or NO_FORECAST, s, day=iso)
     slot = base + shuffle
     with db() as c:
         sets = {r["slot"]: json.loads(r["data"]) for r in c.execute("SELECT slot, data FROM daily_picks WHERE date=? AND slot >= ? AND slot < ?", (iso, base, base + PLAN))}
     kept, before, by = sets.get(slot) or {}, _worn_before(s, iso), {i["id"]: i for i in s["items"]}
     wearable = {i for i in ok if by[i]["category"] in ("outer", "shoes") or by[i]["subcategory"] in ("shirt", "blouse", "sweater", "trousers", "skirt", "jeans", "belt", "socks") or by[i]["category"] == "dress"}
-    still = lambda p: set(p["item_ids"]) <= ok and (p.get("was") or not {i for i in p["item_ids"] if by[i]["category"] in ("top", "bottom") and by[i]["subcategory"] != "sweater"} <= before) \
+    still = lambda p: set(p["item_ids"]) <= ok and (easy or p.get("was") or not {i for i in p["item_ids"] if by[i]["category"] in ("top", "bottom") and by[i]["subcategory"] != "sweater"} <= before) \
         and not any(x <= set(p["item_ids"]) for x in no) and tuple(sorted(i for i in p["item_ids"] if _visible(by[i]))) not in never
     same_plan = (kept.get("for") or [])[:3] == kind[:3]
     alike = kept.get("for") == kind if d0 else same_plan   # no forecast right now: what was kept is still the best guess
@@ -4207,22 +4247,24 @@ def plan_day(w: dict, s: dict, day: dt.date, shuffle: int = 0, keep: bool = True
     theirs_in = lambda v: [(n, x) for n, x in [*enumerate(v.get("picks") or []), *(v.get("aside") or [])] if (v.get("for") or [])[:3] == kind[:3] and x.get("was")]
     changed = theirs_in(kept)
     pk = kept.get("picks") if same and all(still(p) for p in kept.get("picks") or []) and not any(can(x) for _, x in aside) else None
-    everyday = not shirts and not onsite and plan["dress"] == "casual"   # among friends their everyday clothes are right too
+    everyday = not shirts and not onsite and level == 3   # their everyday clothes will do too
+    pool = lambda: todays_pool(clo, roles(clo), s)
+    casually = lambda k: [among_friends(x, by) for x in drawn(easy_going(pool(), level), s, k)] if easy else []
     if not pk:
         vis = lambda x: frozenset(i for i in x["item_ids"] if i in by and _visible(by[i]))
         known = {vis(y) for k, v in sets.items() if k != slot for _, x in theirs_in(v) for y in chain(x)}   # (what they changed in another set, and what that was before)
-        nice, day_ = plan["dress"] != "casual", d or not SET["home"]
-        up = dressed_up(clo, s, nice) if day_ and (dresses or no_shirt(s) == "") else None
+        nice, day_ = level > 3, d or not SET["home"]
+        up = dressed_up(clo, s, level) if day_ and not easy and (dresses or no_shirt(s) == "") else None
 
         def own(k):   # (who has dresses gets them in turn with the rest)
-            v = [x for x in plan_picks(d, s, plan, onsite, iso, k) if vis(x) not in known]
+            v = [x for x in casually(k) or plan_picks(d, s, plan, onsite, iso, k) if vis(x) not in known]
             one = [among_friends(x, by) for x in drawn(up | {"cands": up["one"]}, s, k)] if up and up["one"] else []
             return [x for pair in zip_longest(one, v) for x in pair if x][:3] if one else v
         fresh = own(shuffle)
         if not fresh and up:   # (nobody has to own a dress shirt)
             fresh = [among_friends(x | {"note": BEST * nice + x["note"]}, by) for x in drawn(up, s, shuffle)]
         if not fresh and everyday and d0:   # (from the fourth set on: the first three are today's own)
-            fresh = [among_friends(x, by) for x in drawn(todays_pool(clo, roles(clo), s), s, 3 + shuffle)]
+            fresh = [among_friends(x, by) for x in drawn(pool(), s, 3 + shuffle)]
         told = lambda x: x if alike or x.get("everyday") or not d0 else retold(clo, s, x["item_ids"]) | {k: x[k] for k in ("was", "then") if k in x}   # (the words for the new forecast)
         theirs = [(n, told(x)) for n, x in changed if can(x)]
         pk = around_theirs(theirs, fresh, vis)
@@ -4233,9 +4275,10 @@ def plan_day(w: dict, s: dict, day: dt.date, shuffle: int = 0, keep: bool = True
                 c.execute("INSERT OR REPLACE INTO daily_picks (date, slot, data) VALUES (?, ?, ?)", (iso, slot, json.dumps({"for": kind, "of": sorted(wearable), "picks": pk, "aside": [(n, x) for n, x in changed if not can(x)]})))
     title = f"{work_word()}, then {_within(plan['name'])}" if onsite else plan["name"]
     out = {"date": iso, "onsite": onsite, "plan": plan, "title": title, "picks": pk, "day": d0}
-    gone, news = no_shirt(s), turned(clo, pk, lambda: plan_picks(d, s, plan, onsite, iso, shuffle))
+    gone, news = None if easy else no_shirt(s), turned(clo, pk, lambda: casually(shuffle) or plan_picks(d, s, plan, onsite, iso, shuffle))
+    plain_ = level == 5 and not any((by[i]["formality"] or 0) > 4 or K.type_of(by[i]) == "blazer" for p in pk or [] for i in p["item_ids"] if i in by)
     if pk:
-        out["plan_note"] = " ".join(filter(None, [news, f"Your dress shirts are {gone}, so these are everyday outfits." if gone and everyday else ""]))
+        out["plan_note"] = " ".join(filter(None, [news, f"Your dress shirts are {gone}, so these are everyday outfits." if gone and everyday else "", "Nothing clean in your closet is marked formal, so this is the dressiest there is." if plain_ else ""]))
         both = ("Each of these works for both, best first:" if len(pk) > 1 else "One outfit for both:") if onsite else ""
         text = [" ".join(x for x in (f"{D.deg(d0['low_f'])}\u2013{D.deg(d0['high_f'])}°{SET['temp']}, {d0.get('rain_pct') or 0}% rain." if d0 else "", news, both) if x)]
         text += [f"Your dress shirts are {gone}, so it's a work polo."] if pk[0]["logo"] and gone else []
@@ -4244,7 +4287,7 @@ def plan_day(w: dict, s: dict, day: dt.date, shuffle: int = 0, keep: bool = True
         text += [f"{jackets[0]} for the way there and back."] if len(jackets) == 1 else []
         out["push"] = {"title": title, "text": "\n".join([x for x in text if x] + ["Tap for how to wear it."])}
     else:
-        need = "it needs a dress shirt or a blouse with pants or a skirt, or a dress." if plan["dress"] != "casual" else "it needs a top with pants or a skirt, or a dress."
+        need = "it needs a dress shirt or a blouse with pants or a skirt, or a dress." if level > 3 else "it needs a top with pants or a skirt, or a dress."
         out["plan_note"] = f"No outfit for this in your suitcase: {'your dress shirts are at home.' if gone == 'at home' else need}" if s.get("packed") and gone != "in the wash" else \
             "No clean outfit for this day: " + (f"your dress shirts are {gone}." + " Wash one if there's time." * (gone == "in the wash") if gone else f"{need} See what's in the wash.")
     return out

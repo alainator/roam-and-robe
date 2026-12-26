@@ -50,7 +50,7 @@ def schema(p: dict, n: int) -> str:
             "photo": {"type": "integer", "minimum": 1, "maximum": n, "description": "the number in the file's name"}, "category": {"type": "string"} | ({"enum": cats} if cats else {}),
             "subcategory": text("one from the list for its category, else empty"), "color_name": text("the main color, one from the list"), "brand": text("only when a label or a clear logo shows it, else empty"),
             "name": text("2 to 5 plain words that tell it from others, like 'Ribbed wool sweater'"), "fabric": text("a guess from how it looks, or what the label says"), "pattern": text("plain, striped, checked, print ..."),
-            "warmth": level("1 = for hot days, 5 = for freezing cold"), "formality": level("1 = sport or home, 3 = office or a nice dinner, 5 = formal"), "season": {"type": "string", "enum": list(SEASONS)},
+            "warmth": level("1 = for hot days, 5 = for freezing cold"), "formality": level("1 = very casual: sport, home, a plain tee; 2 = casual; 3 = smart casual: office, a good restaurant; 4 = semi-formal: dress shoes, a blazer; 5 = formal: a suit, black tie"), "season": {"type": "string", "enum": list(SEASONS)},
             "sure": {"type": "number", "minimum": 0, "maximum": 1, "description": "how sure you are about category and color"}, "note": text("what isn't clear, one short sentence, else empty")}}}}})
 
 
@@ -70,7 +70,7 @@ def look_schema(p: dict) -> str:
     types, colors = [t for v in look_types(p).values() for t in v], names(p.get("colors"))
     return json.dumps({"type": "object", "required": ["status", "pieces"], "properties": {"status": {"type": "string", "enum": ["ok", "partial", "error"]},
         "trick": text("the one idea that makes this outfit work, one plain sentence of at most 16 words"), "warmth": level("the weather it's for: 1 hot, 2 warm, 3 mild, 4 cool, 5 cold"),
-        "dressy": level("1 = sport or home, 2 = everyday, 3 = smart casual, 4 = dressed up, 5 = formal"), "pieces": {"type": "array", "maxItems": 12, "items": {"type": "object", "required": ["type", "color"], "properties": {
+        "dressy": level("1 = very casual: sport or home, 2 = casual, 3 = smart casual, 4 = semi-formal, 5 = formal"), "pieces": {"type": "array", "maxItems": 12, "items": {"type": "object", "required": ["type", "color"], "properties": {
             "type": {"type": "string"} | ({"enum": types} if types else {}), "color": {"type": "string"} | ({"enum": colors} if colors else {}), "fit": {"type": "string", "enum": ["", "slim", "tapered", "straight", "regular", "wide", "oversized", "cropped"]},
             "pattern": {"type": "string", "enum": ["", "graphic", "check", "stripe", "texture", "cable", "other"]}, "worn": text("how it's worn, a few words: tucked in, open, sleeves rolled, collar showing. Else empty")}}}}})
 

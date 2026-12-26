@@ -51,6 +51,7 @@ Reads
 Writes (answer with the whole state unless said otherwise)
 - `PUT /api/today/swap` {day, shuffle, n, ids, out, in} or {day, shuffle, n, ids, undo: true}: answers like `GET /api/today` for that day and set. `ids` = `item_ids` of the pick as it's shown.
 - `POST /api/today/no` {item_ids, name, look}: "Not my style". It's in `removed` with `idea: true`; `PUT /api/outfits/<id>/idea` {action: "undo"} takes it back.
+- `PUT /api/plan` {date, name, dress}: what's on that day; {date, remove: true} takes it away. `dress` is 1 very casual, 2 casual, 3 smart casual, 4 semi-formal, 5 formal: the same scale as `formality` of a piece and `dressy` of a look. The same name again changes only how dressy; another name joins the first, and the dressier one decides. On a work day it's at least 3.
 - `PUT /api/pairs` {a, b, together: false | true}. `PUT /api/wear/verdict` {date, said}. `PUT /api/feel` {reset: true}. `PUT /api/away` {all: true | false}.
 - `PUT /api/items/<id>`: also `nick` (40 characters), `keep_out`, `wears` (0 to 60, null = usual), `fits` ("" | right | small | big).
 - `PUT /api/items/<id>/picture` {do: use | keep | photo | cut | make}. "cut" a second time goes back to the one before.
